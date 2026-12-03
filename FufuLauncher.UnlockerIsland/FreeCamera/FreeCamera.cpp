@@ -7,6 +7,7 @@ Licensed under the AGPL-3.0 License.
 #include "../Camera/Camera.h"
 #include "../Config/Config.h"
 
+#include <array>
 #include <atomic>
 #include <iostream>
 #include <Windows.h>
@@ -27,7 +28,8 @@ namespace FreeCamera
         volatile LONG g_MouseDY = 0;
         HWND g_GameWindow = nullptr;
         WNDPROC g_OldWndProc = nullptr;
-        HHOOK g_KbHook = nullptr;
+        enum class KeyState { Up, Forwarded, Suppressed };
+        std::array<KeyState, 256> g_KeyboardState{}; // Owned by InputThread.
 
         bool IsFlightKey(DWORD key)
         {
@@ -40,12 +42,29 @@ namespace FreeCamera
 
         LRESULT CALLBACK KbProc(int nCode, WPARAM wParam, LPARAM lParam)
         {
-            if (nCode >= 0 && lParam)
+            if (nCode == HC_ACTION && lParam)
             {
-                auto* keyboard = reinterpret_cast<KBDLLHOOKSTRUCT*>(lParam);
-                if (IsFlightKey(keyboard->vkCode)) return 1;
+                const auto& keyboard = *reinterpret_cast<const KBDLLHOOKSTRUCT*>(lParam);
+                if (keyboard.vkCode < g_KeyboardState.size())
+                {
+                    auto& state = g_KeyboardState[keyboard.vkCode];
+                    const bool released = (keyboard.flags & LLKHF_UP) != 0;
+                    // Keep repeats and release paired with the original keydown.
+                    if (!released && state == KeyState::Up)
+                        state = IsFlightKey(keyboard.vkCode) ? KeyState::Suppressed : KeyState::Forwarded;
+                    const bool suppress = state == KeyState::Suppressed;
+                    if (released) state = KeyState::Up;
+                    if (suppress) return 1;
+                }
             }
-            return CallNextHookEx(g_KbHook, nCode, wParam, lParam);
+            return CallNextHookEx(nullptr, nCode, wParam, lParam);
+        }
+
+        bool IsMovementKeyDown(int key)
+        {
+            // A swallowed keydown does not update Windows' asynchronous key state.
+            return g_KeyboardState[key] == KeyState::Suppressed ||
+                (GetAsyncKeyState(key) & 0x8000) != 0;
         }
 
         LRESULT CALLBACK WndProcHook(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -166,26 +185,43 @@ namespace FreeCamera
             bool previousLock = false;
             LARGE_INTEGER frequency, previousTime, currentTime;
             QueryPerformanceFrequency(&frequency);
-            QueryPerformanceCounter(&previousTime);
-
             HWND hwnd = nullptr;
             while (!(hwnd = FindWindowA("UnityWndClass", nullptr))) Sleep(500);
             Sleep(15000);
             InitRawMouseInput(hwnd);
 
-            while (true)
+            const UINT_PTR timer = SetTimer(nullptr, 0, 10, nullptr);
+            if (!timer)
             {
-                Sleep(10);
-                MSG msg;
-                while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
+                std::cout << "   -> [ERR] FreeCamera input timer failed (" << GetLastError() << ").\n";
+                return 0;
+            }
+
+            for (int key = 0; key < static_cast<int>(g_KeyboardState.size()); ++key)
+            {
+                if (GetAsyncKeyState(key) & 0x8000) g_KeyboardState[key] = KeyState::Forwarded;
+            }
+
+            // Windows delivers low-level keyboard callbacks to the installing thread.
+            const HHOOK keyboardHook = SetWindowsHookExA(
+                WH_KEYBOARD_LL, KbProc, GetModuleHandleA(nullptr), 0);
+            if (!keyboardHook)
+                std::cout << "   -> [WARN] FreeCamera keyboard hook failed (" << GetLastError() << ").\n";
+            g_Ready.store(true, std::memory_order_relaxed);
+            QueryPerformanceCounter(&previousTime);
+
+            MSG msg;
+            while (GetMessageW(&msg, nullptr, 0, 0) > 0)
+            {
+                if (msg.hwnd || msg.message != WM_TIMER || msg.wParam != timer)
                 {
                     TranslateMessage(&msg);
-                    DispatchMessage(&msg);
+                    DispatchMessageW(&msg);
+                    continue;
                 }
                 auto& config = Config::Get();
 
-                if (!g_Ready.load(std::memory_order_relaxed) ||
-                    !config.enable_free_cam)
+                if (!config.enable_free_cam)
                 {
                     if (g_Active.load(std::memory_order_relaxed)) ToggleActive();
                     previousToggle = false;
@@ -234,41 +270,46 @@ namespace FreeCamera
                     Camera::RotateVector(rotation, {1, 0, 0});
 
                 float speed = config.free_cam_move_speed;
-                if (GetAsyncKeyState(VK_SHIFT) & 0x8000)
+                if (IsMovementKeyDown(VK_LSHIFT) || IsMovementKeyDown(VK_RSHIFT))
                 {
                     speed *= config.free_cam_sprint_mult;
                 }
                 float step = speed * deltaSeconds;
 
                 Vector3 position = g_FreeCamPos;
-                if (GetAsyncKeyState('W') & 0x8000)
+                if (IsMovementKeyDown('W'))
                 {
                     position.x += forward.x * step;
                     position.y += forward.y * step;
                     position.z += forward.z * step;
                 }
-                if (GetAsyncKeyState('S') & 0x8000)
+                if (IsMovementKeyDown('S'))
                 {
                     position.x -= forward.x * step;
                     position.y -= forward.y * step;
                     position.z -= forward.z * step;
                 }
-                if (GetAsyncKeyState('D') & 0x8000)
+                if (IsMovementKeyDown('D'))
                 {
                     position.x += right.x * step;
                     position.y += right.y * step;
                     position.z += right.z * step;
                 }
-                if (GetAsyncKeyState('A') & 0x8000)
+                if (IsMovementKeyDown('A'))
                 {
                     position.x -= right.x * step;
                     position.y -= right.y * step;
                     position.z -= right.z * step;
                 }
-                if (GetAsyncKeyState(VK_SPACE) & 0x8000) position.y += step;
-                if (GetAsyncKeyState(VK_CONTROL) & 0x8000) position.y -= step;
+                if (IsMovementKeyDown(VK_SPACE)) position.y += step;
+                if (IsMovementKeyDown(VK_LCONTROL) || IsMovementKeyDown(VK_RCONTROL)) position.y -= step;
                 g_FreeCamPos = position;
             }
+
+            if (keyboardHook) UnhookWindowsHookEx(keyboardHook);
+            KillTimer(nullptr, timer);
+            if (g_Active.load(std::memory_order_relaxed)) ToggleActive();
+            g_Ready.store(false, std::memory_order_relaxed);
             return 0;
         }
     }
@@ -283,12 +324,13 @@ namespace FreeCamera
             return;
         }
 
-        g_KbHook = SetWindowsHookExA(
-            WH_KEYBOARD_LL, KbProc, GetModuleHandleA(nullptr), 0);
-        g_Ready.store(true, std::memory_order_relaxed);
-        std::cout << "   -> FreeCamera ready." << std::endl;
-
-        CreateThread(nullptr, 0, InputThread, nullptr, 0, nullptr);
+        const HANDLE inputThread = CreateThread(nullptr, 0, InputThread, nullptr, 0, nullptr);
+        if (!inputThread)
+        {
+            std::cout << "   -> [ERR] FreeCamera input thread failed (" << GetLastError() << ").\n";
+            return;
+        }
+        CloseHandle(inputThread);
         std::cout << "   -> Free-camera input window hook scheduled." << std::endl;
     }
 
