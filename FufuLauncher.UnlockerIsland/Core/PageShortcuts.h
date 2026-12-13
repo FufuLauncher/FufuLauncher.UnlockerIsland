@@ -27,7 +27,7 @@ namespace PageShortcuts
 
     class Pages
     {
-        enum class State { Closed, Opening, Open, Closing };
+        enum class State { Closed, Opening, Open };
         State state = State::Closed;
         uint64_t since = 0;
 
@@ -48,16 +48,8 @@ namespace PageShortcuts
                 return;
             }
 
-            // Wait for asynchronous creation; allow retry if opening never completes.
-            if (state == State::Opening && now - since >= 5000)
-                state = State::Closed;
-            else if (state == State::Open)
-            {
-                state = State::Closing;
-                since = now;
-            }
-            // A brief inactive sample during a page transition is not a close.
-            else if (state == State::Closing && now - since >= 250)
+            // Keep an unfinished opening reserved until it completes or times out.
+            if (state == State::Open || (state == State::Opening && now - since >= 5000))
                 state = State::Closed;
         }
     };
