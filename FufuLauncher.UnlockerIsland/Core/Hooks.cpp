@@ -385,6 +385,9 @@ static void WINAPI hk_SetupPlayerProfilePage(void* pThis)
 
 static bool CheckCanUseShortcut()
 {
+    // A loaded domain may fail the native entry check's scene restriction.
+    if (DomainMap::IsInStableDomain()) return true;
+
     auto checkEnter = (tCheckCanEnter)p_CheckCanEnter.load();
     if (checkEnter)
     {
