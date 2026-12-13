@@ -598,11 +598,6 @@ void MainWorker(HMODULE hMod)
             Sleep(500);
         }
 
-        if (isFocused && cfg.craft_key != 0 && (GetAsyncKeyState(cfg.craft_key) & 0x8000))
-        {
-            Hooks::RequestOpenCraft();
-            Sleep(500);
-        }
         FILETIME currentWriteTime = GetFileLastWriteTime(configPath);
 
         if (CompareFileTime(&lastConfigWriteTime, &currentWriteTime) != 0)
