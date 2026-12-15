@@ -9,3 +9,4 @@ struct Il2CppObject
     void* klass;
     void* monitor;
 };
+#pragma pack(pop)

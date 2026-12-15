@@ -13,7 +13,7 @@ Licensed under the AGPL-3.0 License.
 #include <intrin.h>
 #include "DomainMap.h"
 #include "../Patterns/Patterns.h"
-#include "../Patterns/CN73.h"
+#include "../Patterns/Game73.h"
 #include "../Scanner/Scanner.h"
 #include "../Core/Compatibility.h"
 #include "../MinHook/MinHook.h"
@@ -27,7 +27,7 @@ namespace
     SourceJump g_OriginalSource = nullptr;
     TypeCheck g_OriginalType = nullptr;
     const unsigned char* const* g_Modules = nullptr;
-    void* g_DailyCallers[2]{};
+    void* g_DailyCaller = nullptr;
     thread_local bool g_SourceMapJump = false;
 
     template <typename T>
@@ -44,20 +44,18 @@ namespace
     bool StableDomain()
     {
         using namespace Offsets::DomainMap;
-        const bool os = Offsets::IsOS;
         const auto modules = *g_Modules;
         if (!modules) return false;
-        const auto scene = Object(Object(modules, os ? ModuleSceneSlotOS : ModuleSceneSlot),
-                                  os ? SceneRootToSceneOS : SceneRootToScene);
-        const auto script = Object(scene, SceneToScript);
-        const auto transition = Object(Object(modules, os ? ModuleTransitionSlotOS : ModuleTransitionSlot),
-                                       os ? TransitionRootToObjectOS : TransitionRootToObject);
-        const auto dungeon = Object(modules, os ? ModuleDungeonSlotOS : ModuleDungeonSlot);
+        const auto scene = Object(Object(modules, ModuleSceneSlot.Get()), SceneRootToScene.Get());
+        const auto script = Object(scene, SceneToScript.Get());
+        const auto transition = Object(Object(modules, ModuleTransitionSlot.Get()),
+                                       TransitionRootToObject.Get());
+        const auto dungeon = Object(modules, ModuleDungeonSlot.Get());
         if (!scene || !script || !transition || !dungeon) return false;
-        const auto dungeonId = Read<uint32_t>(dungeon, os ? DungeonIdOS : DungeonId);
-        return Read<int>(script, ScriptState) == 1 && Read<int>(scene, os ? SceneStateOS : SceneState) == 4 &&
-            Read<int>(transition, os ? TransitionStateOS : TransitionState) == 10 && dungeonId != 0 &&
-            dungeonId == Read<uint32_t>(transition, os ? TransitionDungeonIdOS : TransitionDungeonId);
+        const auto dungeonId = Read<uint32_t>(dungeon, DungeonId.Get());
+        return Read<int>(script, ScriptState) == 1 && Read<int>(scene, SceneState) == 4 &&
+            Read<int>(transition, TransitionState.Get()) == 10 && dungeonId != 0 &&
+            dungeonId == Read<uint32_t>(transition, TransitionDungeonId.Get());
     }
 
     void HookSourceJump(void* instance, uint32_t sourceId, void* methodInfo)
@@ -73,7 +71,7 @@ namespace
         const auto caller = _ReturnAddress();
         const bool native = g_OriginalType(type, methodInfo);
         if (!native || type != 3 || !g_SourceMapJump || !g_Enabled.load() || !g_Ready.load() || g_Faulted.load() ||
-            (caller != g_DailyCallers[0] && caller != g_DailyCallers[1]))
+            caller != g_DailyCaller)
             return native;
         __try { if (StableDomain() && g_Enabled.load() && !g_Faulted.load()) return false; }
         __except (EXCEPTION_EXECUTE_HANDLER)
@@ -91,7 +89,6 @@ void DomainMap::SetEnabled(bool enabled) { g_Enabled.store(enabled); }
 void DomainMap::Init()
 {
 #if defined(_M_X64)
-    using namespace Patterns::DomainMap;
     using namespace Offsets::DomainMap;
     auto base = reinterpret_cast<unsigned char*>(GetModuleHandleW(nullptr));
     const auto imageSize = Compatibility::GetImageSize();
@@ -100,30 +97,20 @@ void DomainMap::Init()
         std::cout << "[DomainMap] Unsupported build; native source restrictions retained.\n";
         return;
     }
-    const auto find = [](const char* pattern, void* within = nullptr, size_t size = 0)
-    {
-        return static_cast<unsigned char*>(Scanner::ScanUniqueMainMod(pattern, within, size));
-    };
-    const bool os = Offsets::IsOS;
-    auto source = os ? find(SourceEntry) : CN73::SourceEntry.Resolve();
-    auto type = os ? find(DungeonTypeCheckOS) : CN73::DungeonTypeCheck.Resolve();
-    if (!source || !type) return;
-    auto guardCall = os ? source + GuardCallInSource : CN73::GuardCall.Resolve();
-    auto guard = static_cast<unsigned char*>(Scanner::ResolveRelative(guardCall, 1, 5));
-    if (!guard || (os ? find(SourceGuardOS, guard, GuardCheckSize) : CN73::SourceGuard.Resolve()) != guard)
-        return;
+    auto* source = Game73::SourceEntry.Resolve();
+    auto* type = Game73::DungeonTypeCheck.Resolve();
+    auto* guard = Game73::SourceGuard.Resolve();
+    auto* guardCall = Game73::GuardCall.Resolve();
+    if (!source || !type || !guard || !guardCall ||
+        Scanner::ResolveRelative(guardCall, 1, 5) != guard) return;
 
-    // CN 7.3 merged the two daily-fight checks. The following type-6 call
-    // uses the same function and must keep its native result.
-    for (unsigned i = 0; i < (os ? 2u : 1u); ++i)
-    {
-        auto call = os ? guard + (i == 0 ? DailyCallA : DailyCallB) : CN73::DailyFightCall.Resolve();
-        if (!call || find(DailyFightCall, call, DailyCallCheckSize) != call ||
-            Scanner::ResolveRelative(call + 5, 1, 5) != type) return;
-        g_DailyCallers[i] = call + DailyCallReturnBias;
-    }
-    auto modules = static_cast<unsigned char*>(Scanner::ResolveRelative(type + (os ? TypeToModules : 0x08), 3, 7));
-    if (modules != Scanner::ResolveRelative(guard + (os ? GuardToModules : 0x12), 3, 7) ||
+    // Only the type-3 caller is eligible. The following type-6 call uses the same function.
+    auto* call = Game73::DailyFightCall.Resolve();
+    if (!call || Scanner::ResolveRelative(call + 5, 1, 5) != type) return;
+    g_DailyCaller = call + DailyCallReturnBias;
+
+    auto* modules = static_cast<unsigned char*>(Scanner::ResolveRelative(type + TypeToModules, 3, 7));
+    if (modules != Scanner::ResolveRelative(guard + GuardToModules, 3, 7) ||
         modules < base || modules + sizeof(void*) > base + imageSize)
         return;
     g_Modules = reinterpret_cast<const unsigned char* const*>(modules);

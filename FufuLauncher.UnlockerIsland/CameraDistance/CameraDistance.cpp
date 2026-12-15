@@ -7,8 +7,7 @@ Licensed under the AGPL-3.0 License.
 #include "../FreeCamera/FreeCamera.h"
 #include "../MinHook/MinHook.h"
 #include "../Patterns/Patterns.h"
-#include "../Patterns/CN73.h"
-#include "../Scanner/Scanner.h"
+#include "../Patterns/Game73.h"
 #include "../Visual/Visual.h"
 #include <algorithm>
 #include <cmath>
@@ -68,7 +67,7 @@ namespace CameraDistance
                     return false;
 
                 auto* global = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(self) +
-                    (Offsets::IsOS ? GlobalConfigOS : GlobalConfig));
+                    GlobalConfig.Get());
                 if (!global) return false;
                 const float minimum = *reinterpret_cast<float*>(global + MinimumDistance);
                 if (!std::isfinite(minimum) || minimum <= 0.0f || minimum >= 6.0f) return false;
@@ -132,18 +131,13 @@ namespace CameraDistance
 
     void Init()
     {
-        using namespace Offsets::CameraDistance;
-        auto* collect = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::CameraDistanceCollect) : CN73::DistanceCollect.Resolve();
-        auto* radius = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::CameraDistanceInitializeRadius) : CN73::InitializeRadius.Resolve();
-        auto* mode = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::CameraDistanceIsRadiusModeOS) : CN73::IsRadiusMode.Resolve();
+        auto* collect = Game73::DistanceCollect.Resolve();
+        auto* radius = Game73::InitializeRadius.Resolve();
+        auto* mode = Game73::IsRadiusMode.Resolve();
         // Check the cached ideal radius and the global-config accessor/upper
         // radius writes as well as the prologues before using fixed field offsets.
-        if (!collect || !radius || !mode ||
-            !Scanner::ScanRange(collect, CollectCheckSize, Offsets::IsOS
-                ? Patterns::CameraDistanceIdealRadiusOS : Patterns::CameraDistanceIdealRadius) ||
-            !Scanner::ScanRange(collect, CollectCheckSize, Offsets::IsOS
-                ? Patterns::CameraDistanceGlobalConfig : Patterns::CameraDistanceGlobalConfigCN) ||
-            !Scanner::ScanRange(radius, RadiusCheckSize, Patterns::CameraDistanceRadiusWrite))
+        if (!collect || !radius || !mode || !Game73::DistanceWrite.Resolve() ||
+            !Game73::DistanceConfig.Resolve() || !Game73::RadiusWrite.Resolve())
         {
             std::cout << "[WARN] Camera distance layout unsupported; native distance unchanged.\n";
             return;

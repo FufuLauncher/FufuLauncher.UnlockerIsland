@@ -18,7 +18,6 @@ bool WINAPI hk_OpenTeam(void* iterator, void* method);
 void WINAPI hk_SetActive(void* pThis, bool active);
 bool IsCameraPageActiveFromEvents();
 auto hk_DisplayFog(__int64 a1, __int64 a2) -> __int64;
-void InitExpHandlerPrologueSafe();
 
 bool CheckWindowFocused(HWND window);
 

@@ -10,11 +10,10 @@ Licensed under the AGPL-3.0 License.
 #include "../Scanner/Scanner.h"
 #include "../Config/Config.h"
 #include "Utils.h"
-#include "Compatibility.h"
 #include "../MinHook/MinHook.h"
 #include "SharedState.h"
 #include "../Patterns/Patterns.h"
-#include "../Patterns/CN73.h"
+#include "../Patterns/Game73.h"
 #include "../Automation/Automation.h"
 #include "../RainbowDamage/RainbowDamage.h"
 #include "../HideUI/HideUI.h"
@@ -42,14 +41,13 @@ Licensed under the AGPL-3.0 License.
 #include <processthreadsapi.h>
 #include <algorithm>
 #include <fstream>
-#include <sstream>
+#include <iterator>
 
 #pragma comment(lib, "d3d11.lib")
 
 using SwitchInputMode = bool (*)(void*, int, int, void*);
 static SwitchInputMode g_SwitchInputMode = nullptr;
 static uint8_t** g_InputModules = nullptr;
-static std::atomic<void*> p_SwitchKeyboardInput{nullptr};
 static std::atomic<HCURSOR> g_PCGameCursor{nullptr};
 static thread_local int g_CursorShowBalance = 0;
 
@@ -64,38 +62,20 @@ static void RestoreTouchCursorVisibility()
 
 static void TrySwitchTouchScreen(bool enabled)
 {
-    if (!Offsets::IsOS)
+    // The settings callbacks dereference their page. Use the manager's
+    // Mobile/TouchScreen and PC/KeyboardWithMouse pairs directly.
+    if (!g_InputModules || !g_SwitchInputMode) return;
+    __try
     {
-        // The settings callbacks dereference their page. Use the manager's
-        // Mobile/TouchScreen and PC/KeyboardWithMouse pairs directly.
-        if (!g_InputModules || !g_SwitchInputMode) return;
-        __try
-        {
-            auto modules = *g_InputModules;
-            if (!modules) return;
-            auto manager = *reinterpret_cast<void**>(modules + Offsets::CameraTweaks::InputManagerSlot);
-            if (!manager || !g_SwitchInputMode(manager, enabled ? 0 : 1,
-                    enabled ? 0 : Offsets::CameraTweaks::KeyboardMouseMode, nullptr)) return;
-            g_TouchScreenInit.store(enabled);
-            if (!enabled) RestoreTouchCursorVisibility();
-        }
-        __except (EXCEPTION_EXECUTE_HANDLER) {}
-        return;
-    }
-    auto sw = (tSwitchInput)(enabled ? p_SwitchInput.load() : p_SwitchKeyboardInput.load());
-    if (IsValid(sw))
-    {
+        auto modules = *g_InputModules;
+        if (!modules) return;
+        auto manager = *reinterpret_cast<void**>(modules + Offsets::CameraTweaks::InputManagerSlot.Get());
+        if (!manager || !g_SwitchInputMode(manager, enabled ? 0 : 1,
+                enabled ? 0 : Offsets::CameraTweaks::KeyboardMouseMode, nullptr)) return;
         g_TouchScreenInit.store(enabled);
-        __try
-        {
-            sw(nullptr);
-        }
-        __except (EXCEPTION_EXECUTE_HANDLER)
-        {
-        }
-        if (!enabled)
-            RestoreTouchCursorVisibility();
+        if (!enabled) RestoreTouchCursorVisibility();
     }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 #pragma comment(lib, "MinHook/libMinHook.x64.lib")
 
@@ -150,68 +130,36 @@ static HCURSOR WINAPI hk_SetCursor(HCURSOR cursor)
     return previous;
 }
 
-#define HOOK_REL(name, site, pat, hookFn, storeOrig) \
-    { \
-        std::cout << "[SCAN] " << name << "..." << std::endl; \
-        void* addr = isOS ? Scanner::ScanMainMod(pat) : (site).Resolve(); \
-        if (addr) { \
-            void* target = isOS ? Scanner::ResolveRelative(addr, 1, 5) : addr; \
-            if (target) { \
-            LogOffset(name, target, addr); \
-                std::cout << "   -> Found at: 0x" << std::hex << ((long long)target - (long long)GetModuleHandle(nullptr)) << std::endl; \
-                if (MH_CreateHook(target, (void*)hookFn, (void**)&storeOrig) == MH_OK) \
-                    std::cout << "   -> Hook Ready." << std::endl; \
-                else std::cout << "   -> [ERR] MH_CreateHook Failed." << std::endl; \
-            } else std::cout << "   -> [ERR] ResolveRelative Failed." << std::endl; \
-        } else std::cout << "   -> [ERR] Pattern Not Found." << std::endl; \
-    }
-
-#define HOOK_DIR(name, site, pat, hookFn, storeOrig) \
-    { \
-        std::cout << "[SCAN] " << name << "..." << std::endl; \
-        void* addr = isOS ? Scanner::ScanMainMod(pat) : (site).Resolve(); \
-        if (addr) { \
-            LogOffset(name, addr, addr); \
-            std::cout << "   -> Found at: 0x" << std::hex << ((long long)addr - (long long)GetModuleHandle(nullptr)) << std::endl; \
-            if (MH_CreateHook(addr, (void*)hookFn, (void**)&storeOrig) == MH_OK) \
-                 std::cout << "   -> Hook Ready." << std::endl; \
-            else std::cout << "   -> [ERR] MH_CreateHook Failed." << std::endl; \
-        } else std::cout << "   -> [ERR] Pattern Not Found." << std::endl; \
-    }
-
-#define SCAN_REL(name, site, pat, storePtr) \
-    { \
-        std::cout << "[SCAN] " << name << "..." << std::endl; \
-        void* addr = isOS ? Scanner::ScanMainMod(pat) : (site).Resolve(); \
-        if (addr) { \
-            void* target = isOS ? Scanner::ResolveRelative(addr, 1, 5) : addr; \
-            LogOffset(name, target, addr); \
-            if (target) { \
-            storePtr.store(target); \
-            std::cout << "   -> Found at: 0x" << std::hex << ((long long)target - (long long)GetModuleHandle(nullptr)) << std::endl; } \
-        } else std::cout << "   -> [ERR] Not Found." << std::endl; \
-    }
-
-#define SCAN_DIR(name, site, pat, storePtr) \
-    { \
-        std::cout << "[SCAN] " << name << "..." << std::endl; \
-        void* addr = isOS ? Scanner::ScanMainMod(pat) : (site).Resolve(); \
-        if (addr) { \
-            storePtr.store(addr); LogOffset(name, addr, addr); \
-            std::cout << "   -> Found at: 0x" << std::hex << ((long long)addr - (long long)GetModuleHandle(nullptr)) << std::endl; } \
-        else std::cout << "   -> [ERR] Not Found." << std::endl; \
-    }
-
-static uintptr_t ResolveAddress(uintptr_t addr)
+static void StoreGameAddress(const char* name, void* address, std::atomic<void*>& target)
 {
-    unsigned char* p = (unsigned char*)addr;
-    if (p[0] == 0xE9)
+    if (!address)
     {
-        int32_t offset = *(int32_t*)(p + 1);
-        return addr + 5 + offset;
+        std::cout << "[WARN] " << name << " failed 7.3 entry validation.\n";
+        return;
     }
-    return addr;
+    LogOffset(name, address, address);
+    target.store(address);
 }
+
+template<typename Callback>
+static void InstallGameHook(const char* name, void* address, Callback callback, std::atomic<void*>& original)
+{
+    if (!address)
+    {
+        std::cout << "[WARN] " << name << " failed 7.3 entry validation.\n";
+        return;
+    }
+    void* trampoline = nullptr;
+    if (MH_CreateHook(address, reinterpret_cast<void*>(callback), &trampoline) != MH_OK)
+    {
+        std::cout << "[ERR] " << name << " hook creation failed.\n";
+        return;
+    }
+    original.store(trampoline);
+    LogOffset(name, address, address);
+    std::cout << "[SCAN] " << name << " hook ready.\n";
+}
+
 
 static void __fastcall hk_UpdateInnerTarget(void* pThis, void* method)
 {
@@ -225,24 +173,6 @@ static void __fastcall hk_UpdateInnerTarget(void* pThis, void* method)
     auto orig = (tUpdateInnerTarget)o_UpdateInnerTarget.load();
     if (orig) orig(pThis, method);
 }
-
-static void* GetGetActiveAddr()
-{
-    HMODULE hMod = GetModuleHandle(NULL);
-    if (!hMod) return nullptr;
-    uintptr_t base = (uintptr_t)hMod;
-    std::string offsetStr = Offsets::GetActiveOffset;
-    uintptr_t offsetVal = 0;
-    std::stringstream ss;
-    ss << std::hex << offsetStr;
-    ss >> offsetVal;
-    if (!offsetVal) return nullptr;
-    void* addr = (void*)(base + offsetVal);
-    std::cout << "[SCAN] GetActive resolved via encrypted offset: 0x"
-        << std::hex << offsetVal << std::dec << std::endl;
-    return addr;
-}
-
 
 static void ClockPageOk_SafeLogic(void* pThis, bool& out_handled)
 {
@@ -618,27 +548,11 @@ void WINAPI hk_ChangeFov(void* __this, float value)
 
 bool Hooks::Init()
 {
-    auto StringToAddr = [](const std::string& hexStr) -> uintptr_t
+    if (!Offsets::InitOffsets())
     {
-        if (hexStr.empty()) return 0;
-        uintptr_t addr = 0;
-        std::stringstream ss;
-        ss << std::hex << hexStr;
-        ss >> addr;
-        return addr;
-    };
-
-    char szFileName[MAX_PATH];
-    GetModuleFileNameA(NULL, szFileName, MAX_PATH);
-    std::string path(szFileName);
-    std::transform(path.begin(), path.end(), path.begin(), ::tolower);
-    bool isOS = (path.find("genshinimpact.exe") != std::string::npos);
-    if (!isOS && (!CN73::MatchesImage() || !CN73::GetFrameCount.Resolve() || !CN73::ChangeFOV.Resolve()))
-    {
-        std::cout << "[ERR] Unsupported CN executable. Expected YuanShen 7.3.\n";
+        std::cout << "[ERR] Unsupported executable. Expected YuanShen or GenshinImpact 7.3.\n";
         return false;
     }
-    Offsets::InitOffsets(isOS);
 
     if (MH_Initialize() != MH_OK) return false;
 
@@ -646,29 +560,6 @@ bool Hooks::Init()
     if (Config::Get().enable_anti_censor)
         AntiCensor::Init();
 #endif
-
-    void* getActiveAddr = isOS ? nullptr : CN73::GetActive.Resolve();
-    void* activeScan = isOS ? Scanner::ScanMainMod(Patterns::GetActive) : nullptr;
-    if (activeScan)
-    {
-        getActiveAddr = Scanner::ResolveRelative(activeScan, 1, 5);
-        if (getActiveAddr) std::cout << "[SCAN] GetActive resolved via signature.\n";
-    }
-    if (isOS && !getActiveAddr)
-    {
-        getActiveAddr = GetGetActiveAddr();
-        if (getActiveAddr) std::cout << "[SCAN] GetActive resolved via offset fallback.\n";
-    }
-
-    if (getActiveAddr)
-    {
-        p_GetActive.store(getActiveAddr);
-        LogOffset("GameObject.get_active", getActiveAddr, getActiveAddr);
-    }
-    else
-    {
-        std::cout << "[ERR] Failed to resolve GetActive address" << '\n';
-    }
 
     if (Config::Get().dump_offsets)
     {
@@ -682,172 +573,51 @@ bool Hooks::Init()
         }
     }
 
-    HOOK_REL("GetFrameCount", CN73::GetFrameCount, Patterns::GetFrameCount, hk_GetFrameCount, o_GetFrameCount);
-    SCAN_REL("SetFrameCount", CN73::SetFrameCount, Patterns::SetFrameCount, o_SetFrameCount);
-    HOOK_DIR("ChangeFOV", CN73::ChangeFOV, Patterns::ChangeFOV, hk_ChangeFov, o_ChangeFov);
-    if (!isOS)
-    {
-        auto load = CN73::InputRoot.Resolve();
-        if (load) g_InputModules = static_cast<uint8_t**>(Scanner::ResolveRelative(load, 3, 7));
-        g_SwitchInputMode = reinterpret_cast<SwitchInputMode>(CN73::SwitchInput.Resolve());
-    }
-    else
-    {
-        void* touchInputAddr = Scanner::ScanMainMod(Patterns::SwitchInputDeviceToTouchScreen);
-        if (touchInputAddr)
-        {
-            LogOffset("SwitchInputDeviceToTouchScreen", touchInputAddr, touchInputAddr);
-            std::cout << "[SCAN] SwitchInputDeviceToTouchScreen resolved via signature.\n";
-        }
-        else
-        {
-            HMODULE hMod = GetModuleHandle(NULL);
-            uintptr_t offsetTouchInput = StringToAddr(Offsets::TouchInputOffset);
-            if (hMod && offsetTouchInput)
-            {
-                touchInputAddr = (void*)((uintptr_t)hMod + offsetTouchInput);
-                LogOffset("SwitchInputDeviceToTouchScreen", touchInputAddr, touchInputAddr);
-                std::cout << "[SCAN] SwitchInputDeviceToTouchScreen resolved via offset: 0x"
-                    << std::hex << offsetTouchInput << std::dec << '\n';
-            }
-            else
-            {
-                std::cout << "[ERR] SwitchInputDeviceToTouchScreen offset is missing.\n";
-            }
-        }
-        if (touchInputAddr)
-        {
-            p_SwitchInput.store(touchInputAddr);
-        }
-    }
-    if (isOS)
-    {
-        auto* keyboardInputAddr = Scanner::ScanMainMod(Patterns::SwitchInputDeviceToKeyboardMouse);
-        if (keyboardInputAddr)
-        {
-            auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-            keyboardInputAddr = Compatibility::ResolveFunctionEntry(
-                reinterpret_cast<uint8_t*>(keyboardInputAddr) - base,
-                Patterns::SwitchInputDeviceToKeyboardMouse, 128);
-            if (!keyboardInputAddr)
-                std::cout << "[WARN] Keyboard/mouse UI restore entry validation failed.\n";
-        }
-        if (keyboardInputAddr)
-        {
-            p_SwitchKeyboardInput.store(keyboardInputAddr);
-            LogOffset("SwitchInputDeviceToKeyboardMouse", keyboardInputAddr, keyboardInputAddr);
-            std::cout << "[SCAN] SwitchInputDeviceToKeyboardMouse resolved via signature.\n";
-        }
-        else
-        {
-            std::cout << "[WARN] Keyboard/mouse UI restore function unavailable.\n";
-        }
-    }
-    HOOK_DIR("QuestBanner", CN73::QuestBanner, Patterns::QuestBanner, hk_SetupQuestBanner, o_SetupQuestBanner);
-    HOOK_DIR("SetupPlayerProfilePage", CN73::SetupPlayerProfilePage, Patterns::SetupPlayerProfilePage, hk_SetupPlayerProfilePage,
-             o_SetupPlayerProfilePage);
-    SCAN_DIR("FindGameObject", CN73::FindGameObject, Patterns::FindGameObject, p_FindGameObject);
-    {
-        HMODULE hMod = GetModuleHandle(NULL);
-        uintptr_t offsetSetActive = StringToAddr(Offsets::SetActiveOffset);
-        if (hMod && offsetSetActive)
-        {
-            void* setActiveAddr = isOS ? Compatibility::ResolveFunctionEntry(offsetSetActive, Patterns::SetActive,
-                Offsets::EntryChecks::SetActiveSize) : CN73::SetActive.Resolve();
-            if (!setActiveAddr)
-            {
-                std::cout << "[ERR] SetActive entry validation failed; UI/grass hooks were not installed.\n";
-            }
-            else
-            {
-                LogOffset("SetActive", setActiveAddr, setActiveAddr);
-                std::cout << "[SCAN] SetActive via offset: 0x"
-                    << std::hex << offsetSetActive << std::dec << '\n';
-                if (MH_CreateHook(setActiveAddr, (void*)hk_SetActive, (void**)&o_SetActive) == MH_OK)
-                    std::cout << "   -> SetActive Hook Ready." << std::endl;
-                else
-                    std::cout << "   -> [ERR] SetActive MH_CreateHook Failed." << std::endl;
-            }
-        }
-        else
-        {
-            std::cout << "   -> [ERR] SetActive offset is missing." << std::endl;
-        }
-    }
-    SCAN_DIR("GetName", CN73::GetName, Patterns::GetName, p_GetName);
-    HOOK_DIR("DamageText", CN73::DamageText, Patterns::DamageText, hk_ShowDamage, o_ShowDamage);
-    SCAN_DIR("FindString", CN73::StringNew, Patterns::FindString, p_FindString);
-    SCAN_DIR("CraftPartner", CN73::CraftPartner, Patterns::CraftPartner, p_CraftPartner);
-    HOOK_DIR("CraftEntry", CN73::CraftEntry, Patterns::CraftEntry, hk_CraftEntry, o_CraftEntry);
-    SCAN_DIR("CheckCanEnter", CN73::CheckCanEnter, Patterns::CheckCanEnter, p_CheckCanEnter);
-    SCAN_DIR("OpenTeamPage", CN73::OpenTeamPage, Patterns::OpenTeamPage, p_OpenTeamPage);
-    if (isOS || (CN73::TeamTimers.Resolve() && CN73::TeamReady.Resolve()))
-        HOOK_DIR("OpenTeam", CN73::OpenTeam, Patterns::OpenTeamOS, hk_OpenTeam, o_OpenTeam);
-    HOOK_DIR("DisplayFog", CN73::DisplayFog, Patterns::DisplayFog, hk_DisplayFog, o_DisplayFog);
-    HOOK_REL("PlayerPerspective", CN73::PlayerPerspective, Patterns::PlayerPerspective, hk_PlayerPerspective, o_PlayerPerspective);
-    SCAN_REL("SetSyncCount", CN73::SetSyncCount, Patterns::SetSyncCount, o_SetSyncCount);
-    SCAN_DIR("CheckCanOpenMap", CN73::CheckCanOpenMap, Patterns::CheckCanOpenMap, p_CheckCanOpenMap);
+    StoreGameAddress("GameObject.get_active", Game73::GetActive.Resolve(), p_GetActive);
+    InstallGameHook("GetFrameCount", Game73::GetFrameCount.Resolve(), hk_GetFrameCount, o_GetFrameCount);
+    StoreGameAddress("SetFrameCount", Game73::SetFrameCount.Resolve(), o_SetFrameCount);
+    InstallGameHook("ChangeFOV", Game73::ChangeFOV.Resolve(), hk_ChangeFov, o_ChangeFov);
+
+    auto* load = Game73::InputRoot.Resolve();
+    g_InputModules = static_cast<uint8_t**>(Scanner::ResolveRelative(load, 3, 7));
+    g_SwitchInputMode = reinterpret_cast<SwitchInputMode>(Game73::SwitchInput.Resolve());
+
+    InstallGameHook("QuestBanner", Game73::QuestBanner.Resolve(), hk_SetupQuestBanner, o_SetupQuestBanner);
+    InstallGameHook("SetupPlayerProfilePage", Game73::SetupPlayerProfilePage.Resolve(),
+                    hk_SetupPlayerProfilePage, o_SetupPlayerProfilePage);
+    StoreGameAddress("FindGameObject", Game73::FindGameObject.Resolve(), p_FindGameObject);
+    InstallGameHook("SetActive", Game73::SetActive.Resolve(), hk_SetActive, o_SetActive);
+    StoreGameAddress("GetName", Game73::GetName.Resolve(), p_GetName);
+    InstallGameHook("DamageText", Game73::DamageText.Resolve(), hk_ShowDamage, o_ShowDamage);
+    StoreGameAddress("FindString", Game73::StringNew.Resolve(), p_FindString);
+    StoreGameAddress("CraftPartner", Game73::CraftPartner.Resolve(), p_CraftPartner);
+    InstallGameHook("CraftEntry", Game73::CraftEntry.Resolve(), hk_CraftEntry, o_CraftEntry);
+    StoreGameAddress("CheckCanEnter", Game73::CheckCanEnter.Resolve(), p_CheckCanEnter);
+    StoreGameAddress("OpenTeamPage", Game73::OpenTeamPage.Resolve(), p_OpenTeamPage);
+    if (Game73::TeamTimers.Resolve() && Game73::TeamReady.Resolve())
+        InstallGameHook("OpenTeam", Game73::OpenTeam.Resolve(), hk_OpenTeam, o_OpenTeam);
+    InstallGameHook("DisplayFog", Game73::DisplayFog.Resolve(), hk_DisplayFog, o_DisplayFog);
+    InstallGameHook("PlayerPerspective", Game73::PlayerPerspective.Resolve(), hk_PlayerPerspective, o_PlayerPerspective);
+    StoreGameAddress("SetSyncCount", Game73::SetSyncCount.Resolve(), o_SetSyncCount);
+    StoreGameAddress("CheckCanOpenMap", Game73::CheckCanOpenMap.Resolve(), p_CheckCanOpenMap);
     ResinChoices::Init();
-    SCAN_DIR("StringNew", CN73::StringNew, Patterns::StringNew, p_StringNew);
-    SCAN_DIR("ShowDialog", CN73::ShowDialog, Patterns::ShowDialog, p_ShowDialog);
-    SCAN_DIR("AvatarPaimonAppear", CN73::AvatarPaimonAppear, Patterns::AvatarPaimonAppear, p_AvatarPaimonAppear);
-
-    void* eventCameraAddr = nullptr;
-    uintptr_t offsetEventCam = StringToAddr(Offsets::EventCameraOffset);
-    if (!isOS) eventCameraAddr = CN73::EventCamera.Resolve();
-    else if (offsetEventCam > 0)
-    {
-        eventCameraAddr = (void*)((uintptr_t)GetModuleHandle(NULL) + offsetEventCam);
-        std::cout << "[SCAN] EventCamera resolved via explicit offset: 0x" << std::hex << offsetEventCam << std::dec <<
-            '\n';
-    }
-    else
-    {
-        void* scanRes = Scanner::ScanMainMod(Patterns::EventCamera);
-        if (scanRes)
-        {
-            eventCameraAddr = scanRes;
-            std::cout << "[SCAN] EventCamera resolved via signature fallback.\n";
-        }
-    }
-
-    if (eventCameraAddr)
-    {
-        LogOffset("EventCamera", eventCameraAddr, eventCameraAddr);
-        if (MH_CreateHook(eventCameraAddr, (void*)hk_EventCamera, (void**)&o_EventCamera) == MH_OK)
-        {
-            std::cout << "   -> EventCamera Hook Ready.\n";
-        }
-        else
-        {
-            std::cout << "   -> [ERR] EventCamera Hook Failed.\n";
-        }
-    }
-    else
-    {
-        std::cout << "   -> [ERR] EventCamera not found.\n";
-    }
-
-    std::cout << "[SCAN] Initializing Cooking & Expedition via pattern scanning..." << std::endl;
+    StoreGameAddress("StringNew", Game73::StringNew.Resolve(), p_StringNew);
+    StoreGameAddress("ShowDialog", Game73::ShowDialog.Resolve(), p_ShowDialog);
+    StoreGameAddress("AvatarPaimonAppear", Game73::AvatarPaimonAppear.Resolve(), p_AvatarPaimonAppear);
+    InstallGameHook("EventCamera", Game73::EventCamera.Resolve(), hk_EventCamera, o_EventCamera);
 
     InitCooking();
     InitExpedition();
-    InitExpHandlerPrologueSafe();
 
     DWORD oldProtect;
     if (p_CheckCanOpenMap.load() && !VirtualProtect(p_CheckCanOpenMap.load(), 5, PAGE_EXECUTE_READWRITE, &oldProtect))
         p_CheckCanOpenMap.store(nullptr);
 
     {
-        using namespace Offsets::EntryChecks;
-        const auto ok = isOS ? Compatibility::ResolveFunctionEntry(StringToAddr(Offsets::ClockPageOkOffset),
-            Patterns::ClockPageOkOS, ClockOkSize) : CN73::ClockPageOk.Resolve();
-        const auto close = isOS ? Compatibility::ResolveFunctionEntry(StringToAddr(Offsets::ClockPageCloseOffset),
-            Patterns::ClockPageClose, ClockActionSize) : CN73::ClockPageClose.Resolve();
-        const auto finish = isOS ? Compatibility::ResolveFunctionEntry(StringToAddr(Offsets::ClockPageFinishOffset),
-            Patterns::ClockPageFinish, ClockActionSize) : CN73::ClockPageFinish.Resolve();
-        const auto back = isOS ? Compatibility::ResolveFunctionEntry(StringToAddr(Offsets::ClockPageBackOffset),
-            Patterns::ClockPageBack, ClockActionSize) : CN73::ClockPageBack.Resolve();
+        auto* ok = Game73::ClockPageOk.Resolve();
+        auto* close = Game73::ClockPageClose.Resolve();
+        auto* finish = Game73::ClockPageFinish.Resolve();
+        auto* back = Game73::ClockPageBack.Resolve();
         if (ok && close && finish && back &&
             MH_CreateHook(ok, (void*)hk_ClockPageOk, (void**)&o_ClockPageOk) == MH_OK)
         {
@@ -865,52 +635,23 @@ bool Hooks::Init()
 
     // Install once even when disabled, so a config reload can enable colors.
     {
-        using namespace Offsets::EntryChecks;
-        std::cout << "[SCAN] Hooking Rainbow Damage Colors..." << std::endl;
-
-        uintptr_t base = (uintptr_t)GetModuleHandle(NULL);
-
-        auto ParseOffset = [](const std::string& hexStr) -> uintptr_t
-        {
-            uintptr_t val = 0;
-            std::stringstream ss;
-            ss << std::hex << hexStr;
-            ss >> val;
-            return val;
-        };
-
-        uintptr_t offA = ParseOffset(Offsets::DamageColorAOffset);
-        uintptr_t offB = ParseOffset(Offsets::DamageColorBOffset);
-        uintptr_t off1 = ParseOffset(Offsets::DamageColor1Offset);
-        uintptr_t off2 = ParseOffset(Offsets::DamageColor2Offset);
-        uintptr_t off3 = ParseOffset(Offsets::DamageColor3Offset);
-        uintptr_t off4 = ParseOffset(Offsets::DamageColor4Offset);
-
-        const bool validated = !isOS
-            ? CN73::DamageColorA.Resolve() && CN73::DamageColorB.Resolve() &&
-              CN73::DamageColor1.Resolve() && CN73::DamageColor2.Resolve() &&
-              CN73::DamageColor3.Resolve() && CN73::DamageColor4.Resolve()
-            : Compatibility::ResolveFunctionEntry(offA, Patterns::DamageColorList, DamageColorCollectionSize) &&
-            Compatibility::ResolveFunctionEntry(offB, Patterns::DamageColorArray, DamageColorCollectionSize) &&
-            Compatibility::ResolveFunctionEntry(off1, Patterns::DamageColorIndex, DamageColorIndexSize) &&
-            Compatibility::ResolveFunctionEntry(off2, Patterns::DamageColorIndex, DamageColorIndexSize) &&
-            Compatibility::ResolveFunctionEntry(off3, Patterns::DamageColorIndex, DamageColorIndexSize) &&
-            Compatibility::ResolveFunctionEntry(off4, Patterns::DamageColorIndex, DamageColorIndexSize);
-        struct ColorHook { uintptr_t offset; void* hook; void** original; };
+        struct ColorHook { void* address; void* hook; void** original; };
         ColorHook hooks[] = {
-            {offA, (void*)RainbowDamageFeature::HookGetColorA, (void**)&RainbowDamageFeature::g_oGetColorA},
-            {offB, (void*)RainbowDamageFeature::HookGetColorB, (void**)&RainbowDamageFeature::g_oGetColorB},
-            {off1, (void*)RainbowDamageFeature::HookGetColor1, (void**)&RainbowDamageFeature::g_oGetColor1},
-            {off2, (void*)RainbowDamageFeature::HookGetColor2, (void**)&RainbowDamageFeature::g_oGetColor2},
-            {off3, (void*)RainbowDamageFeature::HookGetColor3, (void**)&RainbowDamageFeature::g_oGetColor3},
-            {off4, (void*)RainbowDamageFeature::HookGetColor4, (void**)&RainbowDamageFeature::g_oGetColor4}
+            {Game73::DamageColorA.Resolve(), (void*)RainbowDamageFeature::HookGetColorA, (void**)&RainbowDamageFeature::g_oGetColorA},
+            {Game73::DamageColorB.Resolve(), (void*)RainbowDamageFeature::HookGetColorB, (void**)&RainbowDamageFeature::g_oGetColorB},
+            {Game73::DamageColor1.Resolve(), (void*)RainbowDamageFeature::HookGetColor1, (void**)&RainbowDamageFeature::g_oGetColor1},
+            {Game73::DamageColor2.Resolve(), (void*)RainbowDamageFeature::HookGetColor2, (void**)&RainbowDamageFeature::g_oGetColor2},
+            {Game73::DamageColor3.Resolve(), (void*)RainbowDamageFeature::HookGetColor3, (void**)&RainbowDamageFeature::g_oGetColor3},
+            {Game73::DamageColor4.Resolve(), (void*)RainbowDamageFeature::HookGetColor4, (void**)&RainbowDamageFeature::g_oGetColor4}
         };
+        const bool validated = std::all_of(std::begin(hooks), std::end(hooks),
+            [](const ColorHook& hook) { return hook.address != nullptr; });
         if (validated)
         {
             size_t installed = 0;
             for (auto& hook : hooks)
             {
-                if (MH_CreateHook((void*)(base + hook.offset), hook.hook, hook.original) != MH_OK) break;
+                if (MH_CreateHook(hook.address, hook.hook, hook.original) != MH_OK) break;
                 ++installed;
             }
             if (installed == sizeof(hooks) / sizeof(hooks[0]))
@@ -923,7 +664,7 @@ bool Hooks::Init()
             {
                 for (size_t i = 0; i < installed; ++i)
                 {
-                    MH_RemoveHook((void*)(base + hooks[i].offset));
+                    MH_RemoveHook(hooks[i].address);
                     *hooks[i].original = nullptr;
                 }
                 std::cout << "[WARN] Damage color hooks failed; native colors retained.\n";
@@ -956,28 +697,8 @@ bool Hooks::Init()
     DomainMap::Init();
 
     if (Config::Get().enable_low_render_scale)
-    {
-        uintptr_t offsetUpdateTarget = StringToAddr(Offsets::UpdateInnerTargetOffset);
-        if (offsetUpdateTarget && (isOS || CN73::UpdateInnerTarget.Resolve()))
-        {
-            void* updateTargetAddr = (void*)((uintptr_t)GetModuleHandle(NULL) + offsetUpdateTarget);
-            LogOffset("UpdateInnerTarget", updateTargetAddr, updateTargetAddr);
-            std::cout << "[SCAN] UpdateInnerTarget resolved via offset at: 0x" << std::hex << offsetUpdateTarget <<
-                std::dec << std::endl;
-            if (MH_CreateHook(updateTargetAddr, (void*)hk_UpdateInnerTarget, (void**)&o_UpdateInnerTarget) == MH_OK)
-            {
-                std::cout << "   -> UpdateInnerTarget Hook Ready." << std::endl;
-            }
-            else
-            {
-                std::cout << "   -> [ERR] UpdateInnerTarget MH_CreateHook Failed." << std::endl;
-            }
-        }
-        else
-        {
-            std::cout << "[ERR] UpdateInnerTarget offset is missing." << std::endl;
-        }
-    }
+        InstallGameHook("UpdateInnerTarget", Game73::UpdateInnerTarget.Resolve(),
+                        hk_UpdateInnerTarget, o_UpdateInnerTarget);
 
     if (MH_EnableHook(MH_ALL_HOOKS) != MH_OK)
     {

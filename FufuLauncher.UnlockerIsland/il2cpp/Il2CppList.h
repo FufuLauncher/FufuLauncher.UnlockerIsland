@@ -62,3 +62,4 @@ public:
         ++version;
     }
 };
+#pragma pack(pop)

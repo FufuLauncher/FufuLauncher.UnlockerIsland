@@ -15,7 +15,6 @@ std::atomic<void*> o_CraftEntry{nullptr};
 std::atomic<void*> o_EventCamera{nullptr};
 std::atomic<void*> o_OpenTeam{nullptr};
 std::atomic<void*> o_DisplayFog{nullptr};
-std::atomic<void*> p_SwitchInput{nullptr};
 std::atomic<void*> p_FindString{nullptr};
 std::atomic<void*> p_CraftPartner{nullptr};
 std::atomic<void*> p_FindGameObject{nullptr};

@@ -12,7 +12,7 @@ Licensed under the AGPL-3.0 License.
 #include "../Core/SharedState.h"
 #include "../Core/Utils.h"
 #include "../Patterns/Patterns.h"
-#include "../Patterns/CN73.h"
+#include "../Patterns/Game73.h"
 #include "../Scanner/Scanner.h"
 
 #include <iostream>
@@ -31,7 +31,6 @@ namespace PaimonFollow
 
         constexpr size_t kSingletonLoadOff = 0x2C; // mov rcx,[rip+disp]
         constexpr size_t kSummonGateOff = 0x1F; // new summon path gate
-        constexpr size_t kFollowGateOff = 0x8E; // new follow path gate
 
         bool g_structOk = false;
         bool g_structWarned = false;
@@ -82,30 +81,16 @@ namespace PaimonFollow
                 if (!BytesMatch(fn + kSingletonLoadOff, kExpect, kMask, sizeof(kExpect)))
                     return false;
 
-                if (!Offsets::IsOS)
-                {
-                    // The follow check moved into HideOtherPaimonByTask.
-                    auto hide = CN73::HideOtherPaimon.Resolve();
-                    if (!hide || fn[0xCF] != 0xE8 ||
-                        Scanner::ResolveRelative(fn + 0xCF, 1, 5) != hide ||
-                        fn[kSummonGateOff + 6] != 1 || fn[kSummonGateOff + 7] != 0x0F ||
-                        fn[kSummonGateOff + 8] != 0x84) return false;
-                    g_gateFlags[0] = reinterpret_cast<uintptr_t>(Scanner::ResolveRelative(
-                        fn + kSummonGateOff, 2, 7));
-                    g_gateFlags[1] = reinterpret_cast<uintptr_t>(Scanner::ResolveRelative(hide + 7, 2, 7));
-                    g_gateCount = 2;
-                    return StructGatesClosed();
-                }
-                const size_t kGateOffs[] = {kSummonGateOff, kFollowGateOff};
-                for (size_t off : kGateOffs)
-                {
-                    // cmp cs:byte_x, 0; jnz
-                    if (fn[off] != 0x80 || fn[off + 1] != 0x3D || fn[off + 6] != 0x00 ||
-                        fn[off + 7] != 0x0F || fn[off + 8] != 0x85)
-                        return false;
-                    int32_t disp = *(const int32_t*)(fn + off + 2);
-                    g_gateFlags[g_gateCount++] = (uintptr_t)(fn + off + 7 + disp);
-                }
+                // The follow check moved into HideOtherPaimonByTask.
+                auto hide = Game73::HideOtherPaimon.Resolve();
+                if (!hide || fn[0xCF] != 0xE8 ||
+                    Scanner::ResolveRelative(fn + 0xCF, 1, 5) != hide ||
+                    fn[kSummonGateOff + 6] != 1 || fn[kSummonGateOff + 7] != 0x0F ||
+                    fn[kSummonGateOff + 8] != 0x84) return false;
+                g_gateFlags[0] = reinterpret_cast<uintptr_t>(Scanner::ResolveRelative(
+                    fn + kSummonGateOff, 2, 7));
+                g_gateFlags[1] = reinterpret_cast<uintptr_t>(Scanner::ResolveRelative(hide + 7, 2, 7));
+                g_gateCount = 2;
                 return StructGatesClosed();
             }
             __except (EXCEPTION_EXECUTE_HANDLER)

@@ -21,7 +21,6 @@ struct Vector3
 
 typedef int32_t (WINAPI *tGetFrameCount)();
 typedef void (WINAPI *tSetFrameCount)(int32_t);
-typedef void (WINAPI *tSwitchInput)(void*);
 typedef void (WINAPI *tChangeFov)(void*, float);
 typedef void (WINAPI *tSetupQuestBanner)(void*);
 // ShowOneDamageText: the three trailing effect arguments and MethodInfo
@@ -69,7 +68,6 @@ extern std::atomic<void*> o_CraftEntry;
 extern std::atomic<void*> o_EventCamera;
 extern std::atomic<void*> o_OpenTeam;
 extern std::atomic<void*> o_DisplayFog;
-extern std::atomic<void*> p_SwitchInput;
 extern std::atomic<void*> p_FindString;
 extern std::atomic<void*> p_CraftPartner;
 extern std::atomic<void*> p_FindGameObject;
