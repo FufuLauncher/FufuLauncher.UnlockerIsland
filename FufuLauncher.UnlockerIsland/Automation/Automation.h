@@ -34,7 +34,7 @@ namespace HelperAddr
 }
 
 typedef void (__fastcall *Fn_CookShowPage)(__int64);
-typedef __int64 (__fastcall *Fn_CookHandler)(__int64, __int64);
+typedef bool (__fastcall *Fn_CookHandler)(__int64, __int64);
 typedef bool (__fastcall *Fn_ExpHandler)(void*, void*);
 
 extern Fn_CookShowPage g_oCookShowPage;

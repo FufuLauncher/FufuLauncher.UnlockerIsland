@@ -9,6 +9,7 @@ Licensed under the AGPL-3.0 License.
 #include "../FreeCamera/FreeCamera.h"
 #include "../MinHook/MinHook.h"
 #include "../Patterns/Patterns.h"
+#include "../Patterns/CN73.h"
 #include "../Scanner/Scanner.h"
 #include "../Visual/Visual.h"
 #include <cmath>
@@ -138,7 +139,7 @@ namespace CameraCollision
     void Init()
     {
         using namespace Offsets::CameraCollision;
-        auto* tick = Scanner::ScanMainMod(Patterns::CameraCollisionTick);
+        auto* tick = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::CameraCollisionTick) : CN73::CollisionTick.Resolve();
         if (!tick || !Scanner::ScanRange(tick, EntryCheckSize,
                 Offsets::IsOS
                     ? Patterns::CameraCollisionGuardOS

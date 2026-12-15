@@ -57,12 +57,12 @@ namespace RainbowDamageFeature
         return g_palette[g_colorIdx];
     }
 
-    void __fastcall HookGetColorA(Color* ret, void* self, void* list, int idx, void* method)
+    Color* __fastcall HookGetColorA(Color* ret, void* self, void* list, int idx, void* method)
     {
         if (!Config::Get().enable_rainbow_damage)
         {
             g_oGetColorA(ret, self, list, idx, method);
-            return;
+            return ret;
         }
         __try
         {
@@ -76,14 +76,15 @@ namespace RainbowDamageFeature
         {
             OnException("ColorA");
         }
+        return ret;
     }
 
-    void __fastcall HookGetColorB(Color* ret, void* self, void* arr, int idx, void* method)
+    Color* __fastcall HookGetColorB(Color* ret, void* self, void* arr, int idx, void* method)
     {
         if (!Config::Get().enable_rainbow_damage)
         {
             g_oGetColorB(ret, self, arr, idx, method);
-            return;
+            return ret;
         }
         __try
         {
@@ -97,14 +98,15 @@ namespace RainbowDamageFeature
         {
             OnException("ColorB");
         }
+        return ret;
     }
 
-    void __fastcall HookGetColor1(Color* ret, void* self, int idx, void* method)
+    Color* __fastcall HookGetColor1(Color* ret, void* self, int idx, void* method)
     {
         if (!Config::Get().enable_rainbow_damage)
         {
             g_oGetColor1(ret, self, idx, method);
-            return;
+            return ret;
         }
         __try
         {
@@ -118,14 +120,15 @@ namespace RainbowDamageFeature
         {
             OnException("Color1");
         }
+        return ret;
     }
 
-    void __fastcall HookGetColor2(Color* ret, void* self, int idx, void* method)
+    Color* __fastcall HookGetColor2(Color* ret, void* self, int idx, void* method)
     {
         if (!Config::Get().enable_rainbow_damage)
         {
             g_oGetColor2(ret, self, idx, method);
-            return;
+            return ret;
         }
         __try
         {
@@ -135,14 +138,15 @@ namespace RainbowDamageFeature
         {
             OnException("Color2");
         }
+        return ret;
     }
 
-    void __fastcall HookGetColor3(Color* ret, void* self, int idx, void* method)
+    Color* __fastcall HookGetColor3(Color* ret, void* self, int idx, void* method)
     {
         if (!Config::Get().enable_rainbow_damage)
         {
             g_oGetColor3(ret, self, idx, method);
-            return;
+            return ret;
         }
         __try
         {
@@ -156,14 +160,15 @@ namespace RainbowDamageFeature
         {
             OnException("Color3");
         }
+        return ret;
     }
 
-    void __fastcall HookGetColor4(Color* ret, void* self, int idx, void* method)
+    Color* __fastcall HookGetColor4(Color* ret, void* self, int idx, void* method)
     {
         if (!Config::Get().enable_rainbow_damage)
         {
             g_oGetColor4(ret, self, idx, method);
-            return;
+            return ret;
         }
         __try
         {
@@ -173,6 +178,7 @@ namespace RainbowDamageFeature
         {
             OnException("Color4");
         }
+        return ret;
     }
 
     DWORD WINAPI ColorCycleThread(LPVOID)

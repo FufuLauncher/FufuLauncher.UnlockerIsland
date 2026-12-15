@@ -95,10 +95,9 @@ CostumeAssetsEnd LABEL QWORD
 .code
 
 AntiCensorCompareRegion PROC
-    ; ReadAssetInfoMap_B owns the stack frame. R13 is the asset path hash,
-    ; ECX is the region tag, EAX is the candidate and EDI is the current choice.
-    ; R10 and R11 are dead at this site and through the CMOVE continuation.
-    cmp edi, eax
+    ; CN 7.3 ReadAssetInfoMap_B keeps the hash in R14 and the current and
+    ; candidate bundles in EBP/R13D. AL carries the first-entry fallback.
+    cmp ebp, r13d
     je nativeComparison
     cmp ecx, 1
     ja nativeComparison
@@ -106,7 +105,7 @@ AntiCensorCompareRegion PROC
     lea r10, CostumeAssets
     lea r11, CostumeAssetsEnd
 compareAsset:
-    cmp QWORD PTR [r10], r13
+    cmp QWORD PTR [r10], r14
     je preferInternational
     add r10, 8
     cmp r10, r11
@@ -116,7 +115,7 @@ nativeComparison:
     jmp QWORD PTR [AntiCensorOriginalComparison]
 
 preferInternational:
-    ; AssetRegion.OS is zero. The native CMOVE uses the ZF from this test.
+    ; AssetRegion.OS is zero. The native JE uses the ZF from this test.
     test ecx, ecx
     jmp QWORD PTR [AntiCensorSelectBundle]
 AntiCensorCompareRegion ENDP

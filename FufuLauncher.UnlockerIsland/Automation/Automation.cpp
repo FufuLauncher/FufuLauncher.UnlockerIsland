@@ -5,6 +5,7 @@ Licensed under the AGPL-3.0 License.
 #include "Automation.h"
 #include "../Scanner/Scanner.h"
 #include "../Patterns/Patterns.h"
+#include "../Patterns/CN73.h"
 #include "../MinHook/MinHook.h"
 #include <iostream>
 #include <Psapi.h>
@@ -393,6 +394,35 @@ static bool SEH_CallCookHandler(Fn_CookHandler handler, __int64 dummy)
     }
 }
 
+// The 7.3 handler has a native branch for constructing a page without a
+// world entity. Set its BPL flag and enter that branch for this call only.
+// Keep the normal scene checks, page allocation, delegate and dispatch.
+static void CallCookingCN()
+{
+    auto entity = reinterpret_cast<BYTE*>(HelperAddr::CookPatchEntity);
+    if (!SEH_Memcmp(entity, g_CookSnapEntity, sizeof(g_CookSnapEntity))) return;
+    BYTE jump[9] = {0x40, 0xB5, 0x01, 0xE9, 0, 0, 0, 0, 0x90};
+    const auto displacement = static_cast<int32_t>(HelperAddr::CookPatchPathB -
+        (HelperAddr::CookPatchEntity + 8));
+    memcpy(jump + 4, &displacement, sizeof(displacement));
+    DWORD protection = 0;
+    if (!VirtualProtect(entity, sizeof(jump), PAGE_EXECUTE_READWRITE, &protection)) return;
+    __try
+    {
+        memcpy(entity, jump, sizeof(jump));
+        FlushInstructionCache(GetCurrentProcess(), entity, sizeof(jump));
+        g_CookActive = true;
+        SEH_CallCookHandler(reinterpret_cast<Fn_CookHandler>(HelperAddr::CookHandler), 0);
+    }
+    __finally
+    {
+        g_CookActive = false;
+        memcpy(entity, g_CookSnapEntity, sizeof(jump));
+        FlushInstructionCache(GetCurrentProcess(), entity, sizeof(jump));
+        VirtualProtect(entity, sizeof(jump), protection, &protection);
+    }
+}
+
 void DoCookingLogic()
 {
     std::cout << "[Cook] Attempting to execute auto cook." << std::endl;
@@ -417,6 +447,13 @@ void DoCookingLogic()
     {
         InterlockedExchange(&g_CookLock, 0);
         std::cout << "[Cook] Failed: Prologue changed or memory inaccessible." << std::endl;
+        return;
+    }
+
+    if (!Offsets::IsOS)
+    {
+        CallCookingCN();
+        InterlockedExchange(&g_CookLock, 0);
         return;
     }
 
@@ -479,6 +516,29 @@ void DoCookingLogic()
 
 void InitCooking()
 {
+    if (!Offsets::IsOS)
+    {
+        auto handler = CN73::CookHandler.Resolve();
+        auto entity = CN73::CookEntity.Resolve();
+        auto page = CN73::CookPage.Resolve();
+        auto fire = CN73::CookFire.Resolve();
+        auto submit = CN73::CookSubmit.Resolve();
+        auto show = CN73::ShowPage.Resolve();
+        if (!handler || !entity || !page || !fire || !CN73::CookFireParam.Resolve() || !submit || !show ||
+            Scanner::ResolveRelative(submit + 3, 1, 5) != show ||
+            MH_CreateHook(show, reinterpret_cast<void*>(hk_CookShowPage),
+                reinterpret_cast<void**>(&g_oCookShowPage)) != MH_OK) return;
+        HelperAddr::CookHandler = reinterpret_cast<uintptr_t>(handler);
+        HelperAddr::CookPatchEntity = reinterpret_cast<uintptr_t>(entity);
+        HelperAddr::CookPatchPathB = reinterpret_cast<uintptr_t>(page);
+        memcpy(g_CookHandlerPrologue, handler, sizeof(g_CookHandlerPrologue));
+        memcpy(g_CookSnapEntity, entity, sizeof(g_CookSnapEntity));
+        g_CookFireState = 0x280;
+        g_CookFireParam = 0x28C;
+        g_CookReady = true;
+        return;
+    }
+
     if (!g_ModBase)
     {
         HMODULE hMod = GetModuleHandle(nullptr);
@@ -606,6 +666,13 @@ void DoExpeditionLogic()
         return;
     }
 
+    if (!Offsets::IsOS)
+    {
+        // UInt32.TryParse(null, out id) selects the default expedition page.
+        SEH_CallExpHandler(reinterpret_cast<Fn_ExpHandler>(HelperAddr::ExpHandler), nullptr);
+        InterlockedExchange(&g_ExpLock, 0);
+        return;
+    }
     uintptr_t testAddr = FindLocal(HelperAddr::ExpHandler + 0x40, HelperAddr::ExpHandler + 0x80, Patterns::ExpTestJz);
     if (!testAddr)
     {
@@ -695,6 +762,16 @@ static uintptr_t FindExpHashSite()
 
 void InitExpedition()
 {
+    if (!Offsets::IsOS)
+    {
+        auto handler = CN73::Expedition.Resolve();
+        if (!handler || !CN73::ExpeditionParse.Resolve()) return;
+        HelperAddr::ExpHandler = reinterpret_cast<uintptr_t>(handler);
+        memcpy(g_ExpHandlerPrologue, handler, sizeof(g_ExpHandlerPrologue));
+        g_ExpReady = true;
+        return;
+    }
+
     if (!g_ModBase)
     {
         HMODULE hMod = GetModuleHandle(nullptr);

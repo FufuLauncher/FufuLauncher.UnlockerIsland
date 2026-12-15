@@ -7,6 +7,7 @@ Licensed under the AGPL-3.0 License.
 #include "../FreeCamera/FreeCamera.h"
 #include "../MinHook/MinHook.h"
 #include "../Patterns/Patterns.h"
+#include "../Patterns/CN73.h"
 #include "../Scanner/Scanner.h"
 #include "../Visual/Visual.h"
 #include <algorithm>
@@ -66,7 +67,8 @@ namespace CameraDistance
                     !g_IsRadiusMode(input + StateRadiusMode, 0, nullptr))
                     return false;
 
-                auto* global = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(self) + GlobalConfig);
+                auto* global = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(self) +
+                    (Offsets::IsOS ? GlobalConfigOS : GlobalConfig));
                 if (!global) return false;
                 const float minimum = *reinterpret_cast<float*>(global + MinimumDistance);
                 if (!std::isfinite(minimum) || minimum <= 0.0f || minimum >= 6.0f) return false;
@@ -131,16 +133,16 @@ namespace CameraDistance
     void Init()
     {
         using namespace Offsets::CameraDistance;
-        auto* collect = Scanner::ScanMainMod(Patterns::CameraDistanceCollect);
-        auto* radius = Scanner::ScanMainMod(Patterns::CameraDistanceInitializeRadius);
-        auto* mode = Scanner::ScanMainMod(Offsets::IsOS
-            ? Patterns::CameraDistanceIsRadiusModeOS : Patterns::CameraDistanceIsRadiusMode);
+        auto* collect = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::CameraDistanceCollect) : CN73::DistanceCollect.Resolve();
+        auto* radius = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::CameraDistanceInitializeRadius) : CN73::InitializeRadius.Resolve();
+        auto* mode = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::CameraDistanceIsRadiusModeOS) : CN73::IsRadiusMode.Resolve();
         // Check the cached ideal radius and the global-config accessor/upper
         // radius writes as well as the prologues before using fixed field offsets.
         if (!collect || !radius || !mode ||
             !Scanner::ScanRange(collect, CollectCheckSize, Offsets::IsOS
                 ? Patterns::CameraDistanceIdealRadiusOS : Patterns::CameraDistanceIdealRadius) ||
-            !Scanner::ScanRange(collect, CollectCheckSize, Patterns::CameraDistanceGlobalConfig) ||
+            !Scanner::ScanRange(collect, CollectCheckSize, Offsets::IsOS
+                ? Patterns::CameraDistanceGlobalConfig : Patterns::CameraDistanceGlobalConfigCN) ||
             !Scanner::ScanRange(radius, RadiusCheckSize, Patterns::CameraDistanceRadiusWrite))
         {
             std::cout << "[WARN] Camera distance layout unsupported; native distance unchanged.\n";

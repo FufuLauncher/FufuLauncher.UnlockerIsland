@@ -5,6 +5,7 @@ Licensed under the AGPL-3.0 License.
 #include "Camera.h"
 
 #include "../Patterns/Patterns.h"
+#include "../Patterns/CN73.h"
 #include "../Scanner/Scanner.h"
 #include "../il2cpp/Il2CppArray.h"
 
@@ -107,12 +108,12 @@ namespace Camera
     {
         std::cout << "[SCAN] Initializing shared camera access..." << std::endl;
 
-        void* getMain = Scanner::ScanMainMod(Patterns::FreeCamCameraGetMain);
-        void* getTransform = Scanner::ScanMainMod(Patterns::FreeCamComponentGetTransform);
-        void* getPosition = Scanner::ScanMainMod(Patterns::FreeCamTransformGetPosition);
-        void* setPosition = Scanner::ScanMainMod(Patterns::FreeCamTransformSetPosition);
-        void* setRotation = Scanner::ScanMainMod(Patterns::FreeCamTransformSetRotation);
-        void* getRotation = Scanner::ScanMainMod(Patterns::FreeCamTransformGetRotation);
+        void* getMain = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::FreeCamCameraGetMain) : CN73::CameraCurrent.Resolve();
+        void* getTransform = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::FreeCamComponentGetTransform) : CN73::ComponentTransform.Resolve();
+        void* getPosition = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::FreeCamTransformGetPosition) : CN73::GetPosition.Resolve();
+        void* setPosition = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::FreeCamTransformSetPosition) : CN73::SetPosition.Resolve();
+        void* setRotation = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::FreeCamTransformSetRotation) : CN73::SetRotation.Resolve();
+        void* getRotation = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::FreeCamTransformGetRotation) : CN73::GetRotation.Resolve();
 
         if (!getMain || !getTransform || !getPosition || !setPosition || !setRotation)
         {
@@ -121,10 +122,9 @@ namespace Camera
         }
 
         g_fnGetMain = reinterpret_cast<FnGetMain>(getMain);
-        // In 7.1 Camera.main is the UI camera; the adjacent thunk enumerates
-        // the active cameras so the gameplay camera can be selected instead.
+        // get_current is followed by get_allCameras on OS. Validate both CN thunks.
         g_fnGetAllCameras = reinterpret_cast<FnGetAllCameras>(
-            static_cast<unsigned char*>(getMain) + 0x10);
+            Offsets::IsOS ? static_cast<unsigned char*>(getMain) + 0x10 : CN73::AllCameras.Resolve());
         g_fnGetTransform = reinterpret_cast<FnGetTransform>(getTransform);
         g_fnGetPosition = reinterpret_cast<FnGetPosition>(getPosition);
         g_fnSetPosition = reinterpret_cast<FnSetPosition>(setPosition);

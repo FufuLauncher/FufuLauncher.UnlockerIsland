@@ -3,6 +3,8 @@ Copyright (c) FufuLauncher Dev Team. All rights reserved.
 Licensed under the AGPL-3.0 License.
 */
 #include "Patterns.h"
+#include "CN73.h"
+#include <cstdio>
 #include <iostream>
 
 std::string GetOwnDllDir();
@@ -57,24 +59,30 @@ namespace Offsets
         }
         else
         {
-            GetActiveOffset = Patterns::CN::GetActiveOffset;
-            GetComponent = Patterns::CN::GetComponent;
-            GetText = Patterns::CN::GetText;
-            ClockPageOkOffset = Patterns::CN::ClockPageOkOffset;
-            ClockPageCloseOffset = Patterns::CN::ClockPageCloseOffset;
-            ClockPageFinishOffset = Patterns::CN::ClockPageFinishOffset;
-            ClockPageBackOffset = Patterns::CN::ClockPageBackOffset;
-            TouchInputOffset = Patterns::CN::TouchInputOffset;
-            InnerDispatcherOffset = Patterns::CN::InnerDispatcherOffset;
-            EventCameraOffset = Patterns::CN::EventCameraOffset;
-            DamageColorAOffset = Patterns::CN::DamageColorA;
-            DamageColorBOffset = Patterns::CN::DamageColorB;
-            DamageColor1Offset = Patterns::CN::DamageColor1;
-            DamageColor2Offset = Patterns::CN::DamageColor2;
-            DamageColor3Offset = Patterns::CN::DamageColor3;
-            DamageColor4Offset = Patterns::CN::DamageColor4;
-            UpdateInnerTargetOffset = Patterns::CN::UpdateInnerTargetOffset;
-            SetActiveOffset = Patterns::CN::SetActiveOffset;
+            const auto hex = [](const CN73::Site& site)
+            {
+                char buffer[9]{};
+                std::snprintf(buffer, sizeof(buffer), "%X", site.rva);
+                return std::string(buffer);
+            };
+            GetComponent.clear();
+            GetText = "151A6030";
+            TouchInputOffset.clear(); // CN uses the input manager, not a settings page instance.
+            InnerDispatcherOffset = "957E280";
+            GetActiveOffset = hex(CN73::GetActive);
+            ClockPageOkOffset = hex(CN73::ClockPageOk);
+            ClockPageCloseOffset = hex(CN73::ClockPageClose);
+            ClockPageBackOffset = hex(CN73::ClockPageBack);
+            ClockPageFinishOffset = hex(CN73::ClockPageFinish);
+            EventCameraOffset = hex(CN73::EventCamera);
+            UpdateInnerTargetOffset = hex(CN73::UpdateInnerTarget);
+            SetActiveOffset = hex(CN73::SetActive);
+            DamageColorAOffset = hex(CN73::DamageColorA);
+            DamageColorBOffset = hex(CN73::DamageColorB);
+            DamageColor1Offset = hex(CN73::DamageColor1);
+            DamageColor2Offset = hex(CN73::DamageColor2);
+            DamageColor3Offset = hex(CN73::DamageColor3);
+            DamageColor4Offset = hex(CN73::DamageColor4);
             std::cout << "[INFO] Pre-initialized China (CN) Offsets from hardcode" << std::endl;
         }
     }
