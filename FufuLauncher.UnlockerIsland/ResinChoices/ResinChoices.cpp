@@ -13,6 +13,7 @@ Licensed under the AGPL-3.0 License.
 #include "../Core/Utils.h"
 #include "../MinHook/MinHook.h"
 #include "../Patterns/Patterns.h"
+#include "../Patterns/CN73.h"
 #include "../Scanner/Scanner.h"
 #include "../Visual/Visual.h"
 #include "../il2cpp/Il2CppList.h"
@@ -304,34 +305,43 @@ namespace ResinChoices
 
         bool InitRefresh(void* setupCall, void* setup)
         {
-            auto* refresh = static_cast<uint8_t*>(setupCall) - RefreshSetupCall;
-            if (Scanner::ScanRange(refresh, RefreshCheckSize, Patterns::RefreshResinList) != refresh) return false;
-            auto* windowBase = static_cast<uint8_t*>(setup) - ContextSearchBack;
-            auto* setupView = static_cast<uint8_t*>(Offsets::IsOS
-                ? Scanner::ScanRange(setup, SetupViewSearchSizeOS, Patterns::ResinSetupViewOS)
-                : Scanner::ScanRange(windowBase, ContextSearchSize, Patterns::ResinSetupView));
-            auto* inventory = static_cast<uint8_t*>(Scanner::ScanRange(setup, InventorySearchSize, Patterns::ResinItemCount));
-            void* disable = Scanner::ScanRange(windowBase, ContextSearchSize, Patterns::ResinContextDisable);
-            void* show = Scanner::ScanMainMod(Patterns::ResinContextShow);
-            void* changed = Scanner::ScanMainMod(Offsets::IsOS
-                ? Patterns::ResinInventoryChangedOS : Patterns::ResinInventoryChanged);
-            if (!setupView || !inventory || !show || !disable || !changed ||
-                !IsValidCodePtr(p_GetActive.load()))
+            const bool os = Offsets::IsOS;
+            auto refresh = os ? static_cast<uint8_t*>(setupCall) - RefreshSetupCallOS : CN73::RefreshResinList.Resolve();
+            if (!refresh || (os && Scanner::ScanRange(refresh, RefreshCheckSize, Patterns::RefreshResinList) != refresh))
                 return false;
-            if (Scanner::ResolveRelative(setupView +
-                (Offsets::IsOS ? SetupViewRefreshJumpOS : SetupViewRefreshJump), 1, 5) != refresh) return false;
+            auto* windowBase = static_cast<uint8_t*>(setup) - ContextSearchBack;
+            auto setupView = os ? static_cast<uint8_t*>(Scanner::ScanRange(setup, SetupViewSearchSizeOS, Patterns::ResinSetupViewOS))
+                                : CN73::ResinSetupView.Resolve();
+            auto inventory = os ? static_cast<uint8_t*>(Scanner::ScanRange(setup, InventorySearchSize, Patterns::ResinItemCount))
+                                : CN73::InventoryRead.Resolve();
+            void* disable = os ? Scanner::ScanRange(windowBase, ContextSearchSize, Patterns::ResinContextDisable)
+                               : CN73::ResinContextDisable.Resolve();
+            void* show = os ? Scanner::ScanMainMod(Patterns::ResinContextShow) : CN73::ResinContextShow.Resolve();
+            void* changed = os ? Scanner::ScanMainMod(Patterns::ResinInventoryChangedOS) : CN73::InventoryChanged.Resolve();
+            if (!setupView || !inventory || !show || !disable || !changed || !IsValidCodePtr(p_GetActive.load()))
+                return false;
+            if (!os && (!CN73::RefreshView.Resolve() || !CN73::ViewObject.Resolve() ||
+                !CN73::ViewStore.Resolve() || !CN73::BagSlotUpdate.Resolve() ||
+                CN73::RefreshJump.Resolve() != setupView + SetupViewRefreshJump ||
+                setupCall != refresh + RefreshSetupCall)) return false;
+            if (Scanner::ResolveRelative(setupView + (os ? SetupViewRefreshJumpOS : SetupViewRefreshJump), 1, 5) != refresh)
+                return false;
+
+            // CN uses an 8-bit GameObject displacement, and tests the inventory
+            // via item 201 in the same native list builder as the other choices.
             uint32_t viewOffset = 0, storedViewOffset = 0, inventoryOffset = 0;
             memcpy(&viewOffset, refresh + RefreshViewOperand, sizeof(viewOffset));
-            memcpy(&storedViewOffset, setupView + (Offsets::IsOS ? SetupViewStoreOperandOS : SetupViewStoreOperand),
-                   sizeof(storedViewOffset));
-            memcpy(&inventoryOffset, inventory + InventorySlotOperand, sizeof(inventoryOffset));
+            memcpy(&storedViewOffset, setupView + (os ? SetupViewStoreOperandOS : SetupViewStoreOperand), sizeof(storedViewOffset));
+            memcpy(&inventoryOffset, inventory + (os ? InventorySlotOperandOS : InventorySlotOperand), sizeof(inventoryOffset));
             if (viewOffset != storedViewOffset || viewOffset < 0x20 || viewOffset > 0x1000 || viewOffset % 8 ||
                 inventoryOffset < 0x20 || inventoryOffset > 0x1000000 || inventoryOffset % 8)
                 return false;
-            void* count = Scanner::ResolveRelative(inventory + InventoryCountCall, 1, 5);
-            if (!count || IsBadReadPtr(count, sizeof(Patterns::ResinItemCountPrologue)) ||
-                memcmp(count, Patterns::ResinItemCountPrologue, sizeof(Patterns::ResinItemCountPrologue)))
-                return false;
+            auto countCall = inventory + (os ? InventoryCountCallOS : InventoryCountCall);
+            void* count = Scanner::ResolveRelative(countCall, 1, 5);
+            if (!count || (os
+                ? IsBadReadPtr(count, sizeof(Patterns::ResinItemCountPrologue)) ||
+                  memcmp(count, Patterns::ResinItemCountPrologue, sizeof(Patterns::ResinItemCountPrologue))
+                : count != CN73::ItemCount.Resolve())) return false;
             auto** moduleTable = reinterpret_cast<void**>(Scanner::ResolveRelative(inventory, 3, 7));
             if (!moduleTable || IsBadReadPtr(moduleTable, sizeof(*moduleTable))) return false;
             g_Message = RegisterWindowMessageW(L"FufuLauncher.UnlockerIsland.ResinChoices.Refresh");
@@ -353,7 +363,7 @@ namespace ResinChoices
                 return false;
             }
             g_ViewOffset = viewOffset;
-            g_GameObjectOffset = setupView[GameObjectOperand];
+            g_GameObjectOffset = setupView[os ? GameObjectOperandOS : GameObjectOperand];
             g_InventoryOffset = inventoryOffset;
             g_ModuleTable = moduleTable;
             g_GetItemCount = reinterpret_cast<GetItemCount>(count);
@@ -363,7 +373,7 @@ namespace ResinChoices
             LogOffset("ResinContext.Show", show, show);
             LogOffset("ResinContext.OnDisable", disable, disable);
             LogOffset("ResinInventoryChanged", changed, changed);
-            LogOffset("ResinItemCount", count, inventory + InventoryCountCall);
+            LogOffset("ResinItemCount", count, countCall);
             return true;
         }
     }
@@ -374,18 +384,19 @@ namespace ResinChoices
     {
         using namespace Offsets::ResinChoices;
         std::cout << "[SCAN] SetupResinList...\n";
-        void* call = Scanner::ScanMainMod(Patterns::SetupResinList);
+        void* call = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::SetupResinList) : CN73::SetupCall.Resolve();
         auto* setup = static_cast<uint8_t*>(call ? Scanner::ResolveRelative(call, 1, 5) : nullptr);
         if (setup && !IsBadReadPtr(setup, SetupReadSize))
         {
             // Locate the list read after the native initialization/hotfix guards.
-            auto* listRead = static_cast<uint8_t*>(Scanner::ScanUniqueMainMod(
-                Patterns::ResinListRead,
-                setup, ListReadSearchSize));
+            auto* listRead = Offsets::IsOS ? static_cast<uint8_t*>(Scanner::ScanUniqueMainMod(
+                Patterns::ResinListRead, setup, ListReadSearchSize)) : CN73::ResinListRead.Resolve();
             uint32_t offset = 0;
             if (listRead) memcpy(&offset, listRead + ListFieldOperand, sizeof(offset));
-            if (!memcmp(setup, Patterns::ResinSetupPrologue, sizeof(Patterns::ResinSetupPrologue)) &&
-                listRead &&
+            const bool valid = Offsets::IsOS
+                ? !memcmp(setup, Patterns::ResinSetupPrologue, sizeof(Patterns::ResinSetupPrologue))
+                : setup == CN73::SetupResinList.Resolve();
+            if (valid && listRead &&
                 offset >= 0x20 && offset <= 0x1000 && offset % 8 == 0 &&
                 MH_CreateHook(setup, reinterpret_cast<void*>(HookSetupList),
                               reinterpret_cast<void**>(&o_SetupResinList)) == MH_OK)

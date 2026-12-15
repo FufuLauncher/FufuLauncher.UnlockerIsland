@@ -12,6 +12,8 @@ Licensed under the AGPL-3.0 License.
 #include "../Core/SharedState.h"
 #include "../Core/Utils.h"
 #include "../Patterns/Patterns.h"
+#include "../Patterns/CN73.h"
+#include "../Scanner/Scanner.h"
 
 #include <iostream>
 
@@ -62,7 +64,7 @@ namespace PaimonFollow
 
         bool VerifyStructLayout()
         {
-            auto fn = (const unsigned char*)p_AvatarPaimonAppear.load();
+            auto fn = static_cast<unsigned char*>(p_AvatarPaimonAppear.load());
             if (!IsValid(fn)) return false;
 
             __try
@@ -80,6 +82,20 @@ namespace PaimonFollow
                 if (!BytesMatch(fn + kSingletonLoadOff, kExpect, kMask, sizeof(kExpect)))
                     return false;
 
+                if (!Offsets::IsOS)
+                {
+                    // The follow check moved into HideOtherPaimonByTask.
+                    auto hide = CN73::HideOtherPaimon.Resolve();
+                    if (!hide || fn[0xCF] != 0xE8 ||
+                        Scanner::ResolveRelative(fn + 0xCF, 1, 5) != hide ||
+                        fn[kSummonGateOff + 6] != 1 || fn[kSummonGateOff + 7] != 0x0F ||
+                        fn[kSummonGateOff + 8] != 0x84) return false;
+                    g_gateFlags[0] = reinterpret_cast<uintptr_t>(Scanner::ResolveRelative(
+                        fn + kSummonGateOff, 2, 7));
+                    g_gateFlags[1] = reinterpret_cast<uintptr_t>(Scanner::ResolveRelative(hide + 7, 2, 7));
+                    g_gateCount = 2;
+                    return StructGatesClosed();
+                }
                 const size_t kGateOffs[] = {kSummonGateOff, kFollowGateOff};
                 for (size_t off : kGateOffs)
                 {

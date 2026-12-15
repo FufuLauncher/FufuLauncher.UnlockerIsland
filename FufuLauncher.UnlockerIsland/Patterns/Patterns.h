@@ -8,6 +8,7 @@ Licensed under the AGPL-3.0 License.
 
 namespace Patterns
 {
+    // Legacy scans are used for OS 7.2. CN 7.3 entries are in CN73.h.
     inline constexpr const char* GetFrameCount = "E8 ? ? ? ? 85 C0 7E 0E E8 ? ? ? ? 0F 57 C0 F3 0F 2A C0 EB 08";
     inline constexpr const char* SetFrameCount = "E8 ? ? ? ? E8 ? ? ? ? 83 F8 1F 0F 9C 05 ? ? ? ? 48 8B 05";
     inline constexpr const char* ChangeFOV =
@@ -45,10 +46,6 @@ namespace Patterns
         "56 48 81 ec 80 00 00 00 80 3d ? ? ? ? 00 0f 84 ? ? ? ? 80 3d ? ? ? ? 00";
     inline constexpr const char* OpenTeamPage =
         "56 57 53 48 83 ec 20 89 cb 80 3d ? ? ? ? 00 74 7a 80 3d ? ? ? ? 00 48 8b 05";
-    inline constexpr const char* OpenTeam =
-        "56 57 53 48 83 EC 40 0F 29 74 24 30 48 89 CE 80 3D ? ? ? ? 00 0F 84 ? ? ? ? "
-        "8B 46 20 48 8B 7E 18 83 F8 01 0F 84 ? ? ? ? 85 C0 0F 85 ? ? ? ? "
-        "C7 46 20 FF FF FF FF 48 85 FF"; // GDMACLLPFAL.MoveNext, bool(instance, MethodInfo*)
     inline constexpr const char* OpenTeamOS =
         "56 57 53 48 83 EC 40 0F 29 74 24 30 48 89 CE 80 3D ? ? ? ? 00 0F 84 ? ? ? ? "
         "8B 46 20 48 8B 7E 10 83 F8 01 0F 84 ? ? ? ? 85 C0 0F 85 ? ? ? ? "
@@ -67,8 +64,6 @@ namespace Patterns
         "E8 ? ? ? ? 84 DB 74 ? 4C 89 F1 E8 ? ? ? ? 49 8B 86 ? ? ? ? 48 85 C0 75 ? E9 ? ? ? ?";
     inline constexpr const char* RefreshResinList =
         "41 56 56 57 53 48 83 EC 28 89 D3 49 89 CE 80 3D ?? ?? ?? ?? 00 0F 84 ?? ?? ?? ?? 80 3D ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ?? 49 8B 86 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 48 83 78 10 00 0F 84 ?? ?? ?? ?? 4C 89 F1 E8 ?? ?? ?? ?? 84 DB";
-    inline constexpr const char* ResinSetupView =
-        "56 48 83 EC 20 48 89 CE 80 3D ?? ?? ?? ?? 00 74 ?? 80 3D ?? ?? ?? ?? 00 75 ?? 80 3D ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ?? 48 8B 8E 88 00 00 00 48 85 C9 0F 84 ?? ?? ?? ?? 48 8B 15 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 89 86 40 02 00 00 48 85 C0 74 ?? 48 83 78 10 00 74 ?? 48 89 F1 B2 01 48 83 C4 20 5E E9 ?? ?? ?? ??";
     inline constexpr const char* ResinSetupViewOS =
         "56 48 83 EC 20 48 89 CE 80 3D ?? ?? ?? ?? 00 74 ?? 80 3D ?? ?? ?? ?? 00 75 ?? "
         "80 3D ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ?? 48 8B 4E 10 48 85 C9 0F 84 ?? ?? ?? ?? "
@@ -76,8 +71,6 @@ namespace Patterns
         "48 83 78 10 00 74 ?? 48 89 F1 B2 01 48 83 C4 20 5E E9 ?? ?? ?? ??";
     inline constexpr const char* ResinContextShow =
         "56 53 48 83 EC 28 89 D3 48 89 CE 80 3D ?? ?? ?? ?? 00 75 ?? 84 DB 74 ?? 80 3D ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ?? 48 8B 8E ?? ?? ?? ?? 48 85 C9 74 ?? B2 01 E8 ?? ?? ?? ??";
-    inline constexpr const char* ResinInventoryChanged =
-        "56 57 48 81 EC 88 00 00 00 41 89 D0 48 89 CA 80 3D ?? ?? ?? ?? 00 48 8B 05 ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 48 8B B0 50 9E 00 00 48 8B 42 48 48 C7 44 24 48 00 00 00 00 48 89 44 24 40 44 89 44 24 48 48 8B 0D ?? ?? ?? ?? 48 8D 54 24 40 E8 ?? ?? ?? ?? 80 3D ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ?? 0F 57 C0 0F 29 44 24 20 48 C7 44 24 30 00 00 00 00 80 3D ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ?? C7 44 24 20 1B 01 00 00";
     inline constexpr const char* ResinInventoryChangedOS =
         "56 57 48 81 EC 88 00 00 00 41 89 D0 48 89 CA 80 3D ?? ?? ?? ?? 00 48 8B 05 ?? ?? ?? ?? "
         "0F 85 ?? ?? ?? ?? 48 8B B0 70 9E 00 00 48 8B 42 60 48 C7 44 24 48 00 00 00 00 "
@@ -117,10 +110,7 @@ namespace Patterns
     inline constexpr const char* CameraViewInput =
         "56 57 48 81 EC 98 00 00 00 44 0F 29 94 24 80 00 00 00 44 0F 29 4C 24 70 "
         "44 0F 29 44 24 60 0F 29 7C 24 50 0F 29 74 24 40 44 89 C0 49 89 D0 48 89 CE";
-    inline constexpr const char* CameraViewInputRoot = "48 8B 0D ? ? ? ? 48 8B 89 C0 9E 00 00";
     inline constexpr const char* CameraViewInputRootOS = "48 8B 0D ? ? ? ? 48 8B 89 80 A0 00 00";
-    inline constexpr const char* CameraViewInputFilter =
-        "4C 89 86 DC 01 00 00 84 C0 0F 84 ? ? ? ? F3 44 0F 10 96 AC 01 00 00 F3 0F 10 86 B0 01 00 00";
     inline constexpr const char* CameraViewInputFilterOS =
         "4C 89 86 FC 01 00 00 84 C0 0F 84 ? ? ? ? F3 44 0F 10 96 A4 01 00 00 F3 0F 10 86 A8 01 00 00";
     // The mouse-event gate and its unchanged native conversion path.
@@ -149,11 +139,6 @@ namespace Patterns
     inline constexpr const char* CameraStateBlenderTick =
         "41 57 41 56 41 55 41 54 56 57 55 53 B8 88 18 00 00 E8 ? ? ? ? 48 29 C4 44 0F 29 8C 24 70 18 00 00";
     // Exact instruction guards used with memcmp after locating the entry.
-    inline constexpr uint8_t CameraBlendTimers[] = {
-        0xF3, 0x0F, 0x10, 0x46, 0x6C, 0xF3, 0x0F, 0x10, 0xB6, 0xE0, 0x01, 0x00, 0x00,
-        0x0F, 0x28, 0xCE, 0xF3, 0x41, 0x0F, 0x58, 0xC8,
-        0xF3, 0x0F, 0x11, 0x8E, 0xE0, 0x01, 0x00, 0x00
-    };
     inline constexpr uint8_t CameraBlendTimersOS[] = {
         0xF3, 0x0F, 0x10, 0x46, 0x68, 0xF3, 0x0F, 0x10, 0x76, 0x6C,
         0x0F, 0x28, 0xCE, 0xF3, 0x41, 0x0F, 0x58, 0xC8,
@@ -162,7 +147,7 @@ namespace Patterns
     inline constexpr const char* CameraCollisionTick =
         "41 57 41 56 56 57 53 48 81 EC 20 03 00 00 66 44 0F 29 BC 24 10 03 00 00 66 44 0F 29 B4 24 00 03 00 00";
     inline constexpr const char* CameraCollisionGuard =
-        "80 BE 91 02 00 00 00 0F 85 ? ? ? ? 80 BB 89 01 00 00 00";
+        "80 BE 91 02 00 00 00 0F 85 ? ? ? ? 80 BB A0 02 00 00 00";
     inline constexpr const char* CameraCollisionGuardOS =
         "80 BE 91 02 00 00 00 0F 85 ? ? ? ? 80 BB AA 03 00 00 00";
     inline constexpr const char* CameraCollisionLookAt =
@@ -173,12 +158,11 @@ namespace Patterns
         "41 57 41 56 41 54 56 57 53 48 83 EC 48 0F 29 74 24 30 4D 89 CC 4C 89 C6 66 0F 28 F1 48 89 CF 4C 8B B4 24 A0 00 00 00 80 3D ? ? ? ? 00 0F 85 ? ? ? ? 48 89 F9 48 89 F2 4D 89 F0 E8 ? ? ? ? 48 89 F9 66 0F 28 CE";
     inline constexpr const char* CameraDistanceInitializeRadius =
         "41 56 56 57 55 53 48 81 EC C0 00 00 00 44 0F 29 8C 24 ? ? ? ? 44 0F 29 84 24 ? ? ? ? 0F 29 BC 24 ? ? ? ? 66 0F 29 B4 24 ? ? ? ? 4C 89 CB 4C 89 C6 66 44 0F 28 C1 49 89 CE 0F 57 C0 0F 29 44 24 30 80 3D ? ? ? ? 00 0F 85 ? ? ? ?";
-    inline constexpr const char* CameraDistanceIsRadiusMode =
-        "56 57 48 83 EC 38 89 D7 80 3D ? ? ? ? 00 75 ? 8B 01 8B 51 04 8B 49 08 89 C6 09 D6 75 ? 85 C9 75 ? EB ? 81 C2 92 ED EE 50 39 D0 75 ? 81 F1 D3 33 26 58 01 C8 05 8C 00 36 CA EB ? 80 3D ? ? ? ? 00 48 8B 05 ? ? ? ? 75 ? 48 8B 88 E0 BE 00 00 48 85 C9 74 ? BA 03 00 00 00 E8 ? ? ? ? 31 C0 39 F8 0F 94 C0 48 83 C4 38 5F 5E C3";
     inline constexpr const char* CameraDistanceIsRadiusModeOS =
         "56 57 48 83 EC 38 89 D7 80 3D ? ? ? ? 00 75 ? 8B 01 8B 51 04 8B 49 08 89 C6 09 D6 75 ? 85 C9 75 ? EB ? 81 C2 92 ED EE 50 39 D0 75 ? 81 F1 D3 33 26 58 01 C8 05 8C 00 36 CA EB ? 80 3D ? ? ? ? 00 48 8B 05 ? ? ? ? 75 ? 48 8B 88 60 BE 00 00 48 85 C9 74 ? BA 03 00 00 00 E8 ? ? ? ? 31 C0 39 F8 0F 94 C0 48 83 C4 38 5F 5E C3";
     inline constexpr const char* CameraDistanceIdealRadius = "F2 0F 11 87 40 01 00 00";
     inline constexpr const char* CameraDistanceIdealRadiusOS = "F2 0F 11 87 F8 02 00 00";
+    inline constexpr const char* CameraDistanceGlobalConfigCN = "48 8B 47 18 48 85 C0";
     inline constexpr const char* CameraDistanceGlobalConfig = "48 8B 4F 20 48 85 C9";
     inline constexpr const char* CameraDistanceRadiusWrite = "F2 0F 11 86 78 04 00 00";
     inline constexpr const char* UnderwaterMaskPreMain = "41 56 56 57 55 53 48 81 EC F0 04 00 00";
@@ -192,8 +176,6 @@ namespace Patterns
     inline constexpr const char* SetupPlayerProfilePage =
         "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ?? ?? ?? ?? 48 8D AC 24 ?? ?? ?? ?? 0F 29 75 ?? 48 C7 45 ?? ?? ?? ?? ?? 49 89 CC 80 3D ?? ?? ?? ?? ?? 0F 84 ?? ?? ?? ?? 80 3D ?? ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 0F 85 ?? ?? ?? ??";
 
-    inline constexpr const char* ClockPageOk =
-        "56 57 55 53 48 83 EC 28 48 89 CE 80 3D ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ?? 80 BE 4A 02 00 00 00";
     inline constexpr const char* ClockPageOkOS =
         "56 57 55 53 48 83 EC 28 48 89 CE 80 3D ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ?? 80 BE 38 02 00 00 00";
     inline constexpr const char* ClockPageClose = "56 57 53 48 83 EC 20 48 89 CE 80 3D ?? ?? ?? ?? 00 0F 85";
@@ -252,14 +234,6 @@ namespace Patterns
             "80 3D ?? ?? ?? ?? 00 0F 84 ?? ?? ?? ?? 80 3D ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ?? "
             "48 89 F9 E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? "
             "48 8B 88 00 A4 00 00 48 85 C9 0F 84 ?? ?? ?? ?? 44 89 F2 E8 ?? ?? ?? ??";
-        inline constexpr const char* SourceGuard =
-            "56 48 83 EC 30 48 89 CE 80 3D ?? ?? ?? ?? 00 0F 84 ?? ?? ?? ?? "
-            "80 3D ?? ?? ?? ?? 00 48 8B 05 ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? "
-            "48 8B 88 80 9E 00 00 48 85 C9 0F 84 ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 75 26";
-        inline constexpr const char* DungeonTypeCheck =
-            "56 57 53 48 83 EC 20 89 CE 80 3D ?? ?? ?? ?? 00 48 8B 05 ?? ?? ?? ?? "
-            "75 61 48 83 B8 80 9E 00 00 00 74 78 48 8B 88 90 BE 00 00 "
-            "48 85 C9 74 71 E8 ?? ?? ?? ?? 48 85 C0 74 6C 8B 78 28";
         inline constexpr const char* SourceGuardOS =
             "56 48 83 EC 30 48 89 CE 80 3D ?? ?? ?? ?? 00 0F 84 ?? ?? ?? ?? "
             "80 3D ?? ?? ?? ?? 00 48 8B 05 ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? "
@@ -273,13 +247,6 @@ namespace Patterns
 
     namespace AntiCensor
     {
-        inline constexpr const char* ReaderEntry =
-            "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 38 48 89 D6 49 89 CF "
-            "80 3D 70 8E 8C FE 00 75 3E";
-        inline constexpr const char* HashRead = "FF 90 60 01 00 00 49 89 C5";
-        inline constexpr const char* RegionDecision =
-            "FF 90 48 01 00 00 0F B6 CB 85 FF 0F 44 F8 39 0D DE C9 96 FE "
-            "0F 44 F8 41 FF CE 41 83 FE 01 77 A2 E9 BF 00 00 00";
         inline constexpr const char* GetResourceIdentifier =
             "56 57 53 48 81 EC 80 00 00 00 49 89 D0 48 89 CE 48 89 54 24 58 "
             "80 3D ? ? ? ? 00 0F 85 81 01 00 00 48 8B 4E ? 48 85 C9 "
@@ -287,45 +254,6 @@ namespace Patterns
         inline constexpr const char* PackResourceIdentifier =
             "C1 F9 02 89 C8 F7 D8 0F 48 C1 48 81 E6 00 FF FF FF 48 C1 E6 18 48 09 F0";
     }
-
-    namespace CN
-    {
-        inline constexpr const char* GetActiveOffset = ""; //does not exist
-        inline constexpr const char* GetComponent = ""; //does not exist
-        inline constexpr const char* GetText = "1A30DD80";
-        // 48 8B 81 E0 00 00 00 C3 0F 1F 84 00 00 00 00 00 56 57 48 83 EC 28 48 89 CE 48 85 D2 0F 84 C2 00 00 00 48 89 D7 8B 42 10
-        inline constexpr const char* ClockPageOkOffset = "AE127B0";
-        // 56 57 55 53 48 83 EC 28 48 89 CE 80 3D ? ? ? ? 00 0F 85 ? ? ? ? 80 BE 4A 02 00 00 00 74 ? 48 83 C4 28 5B 5D 5F
-        inline constexpr const char* ClockPageCloseOffset = "9AAA620";
-        // 56 57 53 48 83 EC 20 48 89 CE 80 3D ? ? ? ? 00 0F 85 ? ? ? ? 48 8B 8E 10 02 00 00 48 85 C9 0F 84 ? ? ? ? 83
-        inline constexpr const char* ClockPageFinishOffset = "AE0E270";
-        // 56 48 83 EC 30 48 8B 05 ? ? ? ? 48 8B 90 E0 8E 01 00 48 85 D2 0F 84 ? ? ? ? 48 89 CE 80 3D ? ? ? ? 00 0F 85
-        inline constexpr const char* ClockPageBackOffset = "AE0F930";
-        // 56 57 48 83 EC 38 0F 29 74 24 20 48 89 CE 80 3D ? ? ? ? 00 0F 84 ? ? ? ? 80 3D ? ? ? ? 00 0F 85 ? ? ? ?
-        inline constexpr const char* TouchInputOffset = "D484110";
-        // 56 57 48 83 EC 28 48 89 CE 80 3D ? ? ? ? 00 48 8B 05 ? ? ? ? 0F 85 ? ? ? ? 48 8B 88 60 9E 00 00 48 85 C9 0F
-        inline constexpr const char* InnerDispatcherOffset = "10EF9DF0";
-        // 41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 08 01 00 00 4C 89 CD 4C 89 C7 48 89 D3 48 89 CA 4C 8B A4 24 80 01 00 00 44
-        inline constexpr const char* EventCameraOffset = ""; //does not exist
-        inline constexpr const char* DamageColorA = "13F4C370";
-        // 56 57 53 48 83 EC 40 44 89 CF 4C 89 C3 48 89 CE 80 3D ? ? ? ? 00 75 ? 48 8B 0D ? ? ? ? 80 B9 C7 00 00 00 00 74
-        inline constexpr const char* DamageColorB = "13F4D2E0";
-        // 56 57 53 48 83 EC 40 44 89 CB 4C 89 C7 48 89 CE 80 3D ? ? ? ? 00 75 ? 48 8B 0D ? ? ? ? 80 B9 C7 00 00 00 00 74
-        inline constexpr const char* DamageColor1 = "13F4C0C0";
-        // 56 48 83 EC 30 45 89 C1 48 89 D0 48 89 CE 80 3D ? ? ? ? 00 75 ? 4C 8B 40 60 48 8D 4C 24 20 48 89 C2 E8 ? ? ? ?
-        inline constexpr const char* DamageColor2 = "13F4DBD0";
-        // 56 48 83 EC 30 45 89 C1 48 89 D0 48 89 CE 80 3D ? ? ? ? 00 75 ? 4C 8B 40 48 48 8D 4C 24 20 48 89 C2 E8 ? ? ? ?
-        inline constexpr const char* DamageColor3 = "13F4C050";
-        // 56 48 83 EC 30 45 89 C1 48 89 D0 48 89 CE 80 3D ? ? ? ? 00 75 ? 4C 8B 40 58 48 8D 4C 24 20 48 89 C2 E8 ? ? ? ?
-        inline constexpr const char* DamageColor4 = "13F4C300";
-        // 56 48 83 EC 30 45 89 C1 48 89 D0 48 89 CE 80 3D ? ? ? ? 00 75 ? 4C 8B 40 40 48 8D 4C 24 20 48 89 C2 E8 ? ? ? ?
-        inline constexpr const char* UpdateInnerTargetOffset = "71B3400";
-        // 56 57 55 53 48 81 EC C8 00 00 00 44 0F 29 84 24 B0 00 00 00 0F 29 BC 24 A0 00 00 00 0F 29 B4 24 90 00 00 00 48 89 CE 80
-        inline constexpr const char* SetActiveOffset = "1463FC0";
-        // 48 89 5C 24 08 57 48 83 EC 20 0F B6 FA 48 8B D9 48 85 C9 74 ? E8 ? ? ? ? 48 85 C0 74 ? 40 84 FF 48 8B C8 0F 95 C2
-    }
-
-
 
     namespace OS
     {
@@ -401,16 +329,16 @@ namespace Offsets
     // Object fields and instruction positions, grouped by the owning feature.
     namespace Team
     {
-        inline constexpr uint32_t IteratorOwner = 0x18;
+        inline constexpr uint32_t IteratorOwner = 0x10;
         inline constexpr uint32_t IteratorOwnerOS = 0x10;
         inline constexpr uint32_t IteratorState = 0x20;
-        inline constexpr uint32_t LoadingDuration = 0x60C;
+        inline constexpr uint32_t LoadingDuration = 0x670;
         inline constexpr uint32_t LoadingDurationOS = 0x730;
-        inline constexpr uint32_t LoadingElapsed = 0x67C;
+        inline constexpr uint32_t LoadingElapsed = 0x768;
         inline constexpr uint32_t LoadingElapsedOS = 0x638;
-        inline constexpr uint32_t PageTransition = 0x1DC;
+        inline constexpr uint32_t PageTransition = 0x1D0;
         inline constexpr uint32_t PageTransitionOS = 0x1F0;
-        inline constexpr uint32_t PageState = 0x1EC;
+        inline constexpr uint32_t PageState = 0x1B8;
         inline constexpr uint32_t PageStateOS = 0x1F8;
         inline constexpr int PageReady = 3;
     }
@@ -421,9 +349,9 @@ namespace Offsets
         inline constexpr uint32_t ViewInputRootLoadSize = 0xE;
         inline constexpr uint32_t ViewInputFilterCheck = 0x88;
         inline constexpr uint32_t ViewInputFilterCheckSize = 0x20;
-        inline constexpr uint32_t InputManagerSlot = 0x9EC0;
+        inline constexpr uint32_t InputManagerSlot = 0x7170;
         inline constexpr uint32_t InputManagerSlotOS = 0xA080;
-        inline constexpr uint32_t InputModeField = 0x1AC;
+        inline constexpr uint32_t InputModeField = 0x150;
         inline constexpr uint32_t InputModeFieldOS = 0x158;
         inline constexpr int KeyboardMouseMode = 2;
         inline constexpr uint32_t ViewDispatchEntrySize = 0x3A;
@@ -443,17 +371,17 @@ namespace Offsets
         inline constexpr uint32_t ViewEventDispatchJump = 0x23E;
         inline constexpr uint32_t ViewRadiansLoad = 0x1B0;
         inline constexpr uint32_t ViewTimeBiasLoad = 0x1BE;
-        inline constexpr uint32_t ViewInputActive = 0x17DC;
+        inline constexpr uint32_t ViewInputActive = 0x17BC;
         inline constexpr uint32_t ViewInputActiveOS = 0x17E2;
-        inline constexpr uint32_t ViewInputBinding = 0x548;
+        inline constexpr uint32_t ViewInputBinding = 0x8D8;
         inline constexpr uint32_t ViewInputBindingOS = 0xBA8;
-        inline constexpr uint32_t ViewInputEvent = 0x490;
+        inline constexpr uint32_t ViewInputEvent = 0x440;
         inline constexpr uint32_t ViewInputEventOS = 0x898;
         inline constexpr uint32_t ViewBindingOwner = 0x10;
         inline constexpr uint32_t ViewBindingTarget = 0x30;
-        inline constexpr uint32_t BlenderDuration = 0x6C;
+        inline constexpr uint32_t BlenderDuration = 0x1E0;
         inline constexpr uint32_t BlenderDurationOS = 0x68;
-        inline constexpr uint32_t BlenderElapsed = 0x1E0;
+        inline constexpr uint32_t BlenderElapsed = 0x1DC;
         inline constexpr uint32_t BlenderElapsedOS = 0x6C;
         inline constexpr uint32_t BlenderTimerUpdate = 0x4F;
     }
@@ -464,7 +392,8 @@ namespace Offsets
         inline constexpr uint32_t StateMode = 0x13C;
         inline constexpr uint32_t StateBlend = 0x34;
         inline constexpr uint32_t StateRadiusMode = 0x4C4;
-        inline constexpr uint32_t GlobalConfig = 0x20;
+        inline constexpr uint32_t GlobalConfig = 0x18;
+        inline constexpr uint32_t GlobalConfigOS = 0x20;
         inline constexpr uint32_t MinimumDistance = 0x34;
         inline constexpr uint32_t CollectCheckSize = 0x560;
         inline constexpr uint32_t RadiusCheckSize = 0xDB0;
@@ -486,20 +415,24 @@ namespace Offsets
     {
         inline constexpr uint32_t ArrayData = 0x20;
         inline constexpr uint32_t CachedNativePointer = 0x10;
-        inline constexpr uint32_t RefreshSetupCall = 0x46;
+        inline constexpr uint32_t RefreshSetupCall = 0x4C;
+        inline constexpr uint32_t RefreshSetupCallOS = 0x46;
         inline constexpr uint32_t RefreshCheckSize = 0x4D;
         inline constexpr uint32_t ContextSearchBack = 0x2000;
         inline constexpr uint32_t ContextSearchSize = 0x4000;
         inline constexpr uint32_t SetupViewSearchSizeOS = 0x6000;
         inline constexpr uint32_t InventorySearchSize = 0x400;
-        inline constexpr uint32_t SetupViewRefreshJump = 0x60;
+        inline constexpr uint32_t SetupViewRefreshJump = 0x5A;
         inline constexpr uint32_t SetupViewRefreshJumpOS = 0x5D;
         inline constexpr uint32_t RefreshViewOperand = 0x2B;
-        inline constexpr uint32_t SetupViewStoreOperand = 0x46;
+        inline constexpr uint32_t SetupViewStoreOperand = 0x3A;
         inline constexpr uint32_t SetupViewStoreOperandOS = 0x43;
-        inline constexpr uint32_t InventorySlotOperand = 0x10;
-        inline constexpr uint32_t InventoryCountCall = 0x22;
-        inline constexpr uint32_t GameObjectOperand = 0x2A;
+        inline constexpr uint32_t InventorySlotOperand = 0x11;
+        inline constexpr uint32_t InventorySlotOperandOS = 0x10;
+        inline constexpr uint32_t InventoryCountCall = 0x1F;
+        inline constexpr uint32_t InventoryCountCallOS = 0x22;
+        inline constexpr uint32_t GameObjectOperand = 0x25;
+        inline constexpr uint32_t GameObjectOperandOS = 0x2A;
         inline constexpr uint32_t SetupReadSize = 0x2E;
         inline constexpr uint32_t ListReadSearchSize = 0x60;
         inline constexpr uint32_t ListFieldOperand = 0x3;
@@ -514,17 +447,19 @@ namespace Offsets
         inline constexpr uint32_t TypeToModules = 0x10;
         inline constexpr uint32_t GuardToModules = 0x1C;
 
-        inline constexpr uint32_t ModuleSceneSlot = 0xB330;
-        inline constexpr uint32_t ModuleTransitionSlot = 0xBE90;
-        inline constexpr uint32_t ModuleDungeonSlot = 0xA400;
-        inline constexpr uint32_t SceneRootToScene = 0x60;
+        inline constexpr uint32_t ModuleSceneSlot = 0x7DF0;
+        inline constexpr uint32_t ModuleTransitionSlot = 0xE950;
+        inline constexpr uint32_t ModuleDungeonSlot = 0x62C0;
+        inline constexpr uint32_t SceneRootToScene = 0x70;
         inline constexpr uint32_t SceneToScript = 0x28;
         inline constexpr uint32_t ScriptState = 0x70;
-        inline constexpr uint32_t SceneState = 0x64;
-        inline constexpr uint32_t TransitionRootToObject = 0x30;
-        inline constexpr uint32_t TransitionState = 0x38;
-        inline constexpr uint32_t TransitionDungeonId = 0x28;
-        inline constexpr uint32_t DungeonId = 0x2CC;
+        inline constexpr uint32_t SceneState = 0x58;
+        inline constexpr uint32_t TransitionRootToObject = 0x68;
+        inline constexpr uint32_t TransitionState = 0x28;
+        inline constexpr uint32_t TransitionDungeonId = 0x44;
+        inline constexpr uint32_t DungeonId = 0x1D4;
+        inline constexpr uint32_t ModuleDungeonSlotOS = 0xA400;
+        inline constexpr uint32_t SceneStateOS = 0x64;
         inline constexpr uint32_t ModuleSceneSlotOS = 0xB2C0;
         inline constexpr uint32_t ModuleTransitionSlotOS = 0xBC10;
         inline constexpr uint32_t SceneRootToSceneOS = 0x70;
@@ -538,20 +473,8 @@ namespace Offsets
 
     namespace AntiCensor
     {
-        // CN 7.2 asset index reader and its in-function region comparison.
-        inline constexpr uint32_t ImageSize = 0x1B65F000;
-        inline constexpr uint32_t ReaderRva = 0x06F00580;
-        inline constexpr uint32_t ReaderCheckSize = 31;
-        inline constexpr uint32_t HashReadRva = 0x06F0068F;
-        inline constexpr uint32_t HashReadCheckSize = 9;
-        inline constexpr uint32_t DecisionStartRva = 0x06F0070E;
-        inline constexpr uint32_t DecisionCheckSize = 37;
-        inline constexpr uint32_t CompareRva = 0x06F0071C;
-        inline constexpr uint32_t SelectBundleRva = 0x06F00722;
-
-        // CN/OS 7.2 resource identifiers used by prefab requests and preloads.
+        // International 7.2 resource identifiers.
         inline constexpr uint32_t ImageSizeOS = 0x1B690000;
-        inline constexpr uint32_t GetResourceIdentifierRva = 0x07237B80;
         inline constexpr uint32_t GetResourceIdentifierRvaOS = 0x072373B0;
         inline constexpr uint32_t GetResourceIdentifierCheckSize = 60;
         inline constexpr uint32_t PackResourceIdentifierOffset = 0x180;

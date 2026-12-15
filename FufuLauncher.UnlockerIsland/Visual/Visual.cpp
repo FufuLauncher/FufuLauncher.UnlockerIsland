@@ -291,14 +291,14 @@ float GetProcessCpuUsage()
     return (float)cpuUsage;
 }
 
-void* WINAPI hk_PlayerPerspective(void* a1, float a2, void* a3)
+void WINAPI hk_PlayerPerspective(void* a1, float a2, void* a3)
 {
     if (Config::Get().disable_character_fade)
     {
         a2 = 1.0f;
     }
     auto orig = (tPlayerPerspective)o_PlayerPerspective.load();
-    return orig ? orig(a1, a2, a3) : nullptr;
+    if (orig) orig(a1, a2, a3);
 }
 
 void LogOffset(const std::string& name, void* resultAddress, void* instructionAddress)

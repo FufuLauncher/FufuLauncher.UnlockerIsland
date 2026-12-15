@@ -13,6 +13,7 @@ Licensed under the AGPL-3.0 License.
 #include <intrin.h>
 #include "DomainMap.h"
 #include "../Patterns/Patterns.h"
+#include "../Patterns/CN73.h"
 #include "../Scanner/Scanner.h"
 #include "../Core/Compatibility.h"
 #include "../MinHook/MinHook.h"
@@ -51,10 +52,10 @@ namespace
         const auto script = Object(scene, SceneToScript);
         const auto transition = Object(Object(modules, os ? ModuleTransitionSlotOS : ModuleTransitionSlot),
                                        os ? TransitionRootToObjectOS : TransitionRootToObject);
-        const auto dungeon = Object(modules, ModuleDungeonSlot);
+        const auto dungeon = Object(modules, os ? ModuleDungeonSlotOS : ModuleDungeonSlot);
         if (!scene || !script || !transition || !dungeon) return false;
         const auto dungeonId = Read<uint32_t>(dungeon, os ? DungeonIdOS : DungeonId);
-        return Read<int>(script, ScriptState) == 1 && Read<int>(scene, SceneState) == 4 &&
+        return Read<int>(script, ScriptState) == 1 && Read<int>(scene, os ? SceneStateOS : SceneState) == 4 &&
             Read<int>(transition, os ? TransitionStateOS : TransitionState) == 10 && dungeonId != 0 &&
             dungeonId == Read<uint32_t>(transition, os ? TransitionDungeonIdOS : TransitionDungeonId);
     }
@@ -103,22 +104,27 @@ void DomainMap::Init()
     {
         return static_cast<unsigned char*>(Scanner::ScanUniqueMainMod(pattern, within, size));
     };
-    auto source = find(SourceEntry);
-    auto type = find(Offsets::IsOS ? DungeonTypeCheckOS : DungeonTypeCheck);
-    auto guard = source
-                     ? static_cast<unsigned char*>(Scanner::ResolveRelative(source + GuardCallInSource, 1, 5))
-                     : nullptr;
-    if (!source || !type || !guard ||
-        find(Offsets::IsOS ? SourceGuardOS : SourceGuard, guard, GuardCheckSize) != guard) return;
-    for (unsigned i = 0; i < 2; ++i)
+    const bool os = Offsets::IsOS;
+    auto source = os ? find(SourceEntry) : CN73::SourceEntry.Resolve();
+    auto type = os ? find(DungeonTypeCheckOS) : CN73::DungeonTypeCheck.Resolve();
+    if (!source || !type) return;
+    auto guardCall = os ? source + GuardCallInSource : CN73::GuardCall.Resolve();
+    auto guard = static_cast<unsigned char*>(Scanner::ResolveRelative(guardCall, 1, 5));
+    if (!guard || (os ? find(SourceGuardOS, guard, GuardCheckSize) : CN73::SourceGuard.Resolve()) != guard)
+        return;
+
+    // CN 7.3 merged the two daily-fight checks. The following type-6 call
+    // uses the same function and must keep its native result.
+    for (unsigned i = 0; i < (os ? 2u : 1u); ++i)
     {
-        auto call = guard + (i == 0 ? DailyCallA : DailyCallB);
-        if (find(DailyFightCall, call, DailyCallCheckSize) != call || Scanner::ResolveRelative(call + 5, 1, 5) != type) return;
+        auto call = os ? guard + (i == 0 ? DailyCallA : DailyCallB) : CN73::DailyFightCall.Resolve();
+        if (!call || find(DailyFightCall, call, DailyCallCheckSize) != call ||
+            Scanner::ResolveRelative(call + 5, 1, 5) != type) return;
         g_DailyCallers[i] = call + DailyCallReturnBias;
     }
-    auto modules = static_cast<unsigned char*>(Scanner::ResolveRelative(type + TypeToModules, 3, 7));
-    if (modules != Scanner::ResolveRelative(guard + GuardToModules, 3, 7) || modules < base ||
-        modules + sizeof(void*) > base + imageSize)
+    auto modules = static_cast<unsigned char*>(Scanner::ResolveRelative(type + (os ? TypeToModules : 0x08), 3, 7));
+    if (modules != Scanner::ResolveRelative(guard + (os ? GuardToModules : 0x12), 3, 7) ||
+        modules < base || modules + sizeof(void*) > base + imageSize)
         return;
     g_Modules = reinterpret_cast<const unsigned char* const*>(modules);
     if (MH_CreateHook(source, reinterpret_cast<void*>(&HookSourceJump),

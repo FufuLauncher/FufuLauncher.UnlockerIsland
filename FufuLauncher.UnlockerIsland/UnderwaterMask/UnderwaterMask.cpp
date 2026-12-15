@@ -8,6 +8,7 @@ Licensed under the AGPL-3.0 License.
 #include "../Core/Utils.h"
 #include "../MinHook/MinHook.h"
 #include "../Patterns/Patterns.h"
+#include "../Patterns/CN73.h"
 #include "../Scanner/Scanner.h"
 
 #include <atomic>
@@ -20,7 +21,7 @@ namespace UnderwaterMask
 {
     namespace
     {
-        using MaskFunction = std::int64_t(__fastcall*)(void*, double);
+        using MaskFunction = void(__fastcall*)(void*, float);
         using ClearFunction = void(__fastcall*)(void*);
 
         constexpr uintptr_t ClearSearchWindow = 0x8000;
@@ -73,11 +74,11 @@ namespace UnderwaterMask
             }
         }
 
-        std::int64_t InvokeOriginal(MaskFunction original, void* thisPtr, double deltaTime)
+        void InvokeOriginal(MaskFunction original, void* thisPtr, float deltaTime)
         {
             if (!original)
             {
-                return 0;
+                return;
             }
             __try
             {
@@ -85,11 +86,11 @@ namespace UnderwaterMask
             }
             __except (EXCEPTION_EXECUTE_HANDLER)
             {
-                return 0;
+                return;
             }
         }
 
-        std::int64_t InvokeOrClear(MaskFunction original, void* thisPtr, double deltaTime, const char* stage)
+        void InvokeOrClear(MaskFunction original, void* thisPtr, float deltaTime, const char* stage)
         {
             if (!IsDisabled())
             {
@@ -99,7 +100,6 @@ namespace UnderwaterMask
             __try
             {
                 InvokeClearMask(thisPtr);
-                return 0;
             }
             __except (EXCEPTION_EXECUTE_HANDLER)
             {
@@ -108,17 +108,17 @@ namespace UnderwaterMask
             }
         }
 
-        std::int64_t __fastcall HookPre(void* thisPtr, double deltaTime)
+        void __fastcall HookPre(void* thisPtr, float deltaTime)
         {
             return InvokeOrClear(g_origPre, thisPtr, deltaTime, "Pre");
         }
 
-        std::int64_t __fastcall HookMain(void* thisPtr, double deltaTime)
+        void __fastcall HookMain(void* thisPtr, float deltaTime)
         {
             return InvokeOrClear(g_origMain, thisPtr, deltaTime, "Main");
         }
 
-        std::int64_t __fastcall HookPost(void* thisPtr, double deltaTime)
+        void __fastcall HookPost(void* thisPtr, float deltaTime)
         {
             return InvokeOrClear(g_origPost, thisPtr, deltaTime, "Post");
         }
@@ -390,9 +390,9 @@ namespace UnderwaterMask
             return;
         }
 
-        void* addrPre = ScanDirect("UnderwaterMaskPreMain", Patterns::UnderwaterMaskPreMain);
-        void* addrMain = ScanDirect("UnderwaterMaskMain", Patterns::UnderwaterMaskMain);
-        void* addrPost = ScanDirect("UnderwaterMaskPostMain", Patterns::UnderwaterMaskPostMain);
+        void* addrPre = !Offsets::IsOS ? CN73::UnderwaterPre.Resolve() : ScanDirect("UnderwaterMaskPreMain", Patterns::UnderwaterMaskPreMain);
+        void* addrMain = !Offsets::IsOS ? CN73::UnderwaterMain.Resolve() : ScanDirect("UnderwaterMaskMain", Patterns::UnderwaterMaskMain);
+        void* addrPost = !Offsets::IsOS ? CN73::UnderwaterPost.Resolve() : ScanDirect("UnderwaterMaskPostMain", Patterns::UnderwaterMaskPostMain);
 
         if (!addrPre && !addrMain && !addrPost)
         {
@@ -400,7 +400,10 @@ namespace UnderwaterMask
             return;
         }
 
-        void* clearTarget = PickClearFunction(addrPre);
+        // CN Pre updates the three slots cleared by the private routine
+        // (0x160, 0x144, 0x13C). The public overload clears unrelated slots.
+        void* clearTarget = Offsets::IsOS ? PickClearFunction(addrPre) : CN73::UnderwaterClear.Resolve();
+        if (!Offsets::IsOS && (!addrPre || !addrMain || !addrPost || !clearTarget)) return;
         if (!clearTarget)
         {
             std::cout << "[WARN] UnderwaterMask clear function not identified by slot layout,"

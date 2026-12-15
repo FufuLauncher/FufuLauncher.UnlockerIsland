@@ -151,6 +151,7 @@
         <ClInclude Include="ResinChoices\ResinChoices.h"/>
         <ClInclude Include="Core\SharedState.h"/>
         <ClInclude Include="Patterns\Patterns.h"/>
+        <ClInclude Include="Patterns\CN73.h"/>
         <ClInclude Include="Automation\Automation.h"/>
         <ClInclude Include="RainbowDamage\RainbowDamage.h"/>
         <ClInclude Include="HideUI\HideUI.h"/>

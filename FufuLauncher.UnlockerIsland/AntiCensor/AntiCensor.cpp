@@ -6,6 +6,7 @@ Licensed under the AGPL-3.0 License.
 #include "../Core/Compatibility.h"
 #include "../MinHook/MinHook.h"
 #include "../Patterns/Patterns.h"
+#include "../Patterns/CN73.h"
 #include <iostream>
 
 extern "C"
@@ -56,23 +57,18 @@ namespace
         return originalResourceIdentifier(index, assetPath, method);
     }
 
-    bool InitRegionalAssets(uint8_t* base)
+    bool InitRegionalAssets()
     {
-        using namespace Patterns::AntiCensor;
-        using namespace Offsets::AntiCensor;
-
         // The detour depends on the native loop's register allocation.
-        if (Compatibility::GetImageSize() != ImageSize ||
-            !Compatibility::ResolveFunctionEntry(ReaderRva, ReaderEntry, ReaderCheckSize) ||
-            Scanner::ScanUniqueMainMod(HashRead, base + HashReadRva, HashReadCheckSize) != base + HashReadRva ||
-            Scanner::ScanUniqueMainMod(RegionDecision, base + DecisionStartRva, DecisionCheckSize) != base + DecisionStartRva)
+        auto decision = CN73::RegionDecision.Resolve();
+        if (!CN73::AssetReader.Resolve() || !CN73::HashRead.Resolve() || !decision)
         {
             std::cout << "[WARN] AntiCensor: unsupported CN asset index reader.\n";
             return false;
         }
 
-        auto* comparison = base + CompareRva;
-        AntiCensorSelectBundle = base + SelectBundleRva;
+        auto* comparison = decision + 0x12; // cmp [rip+region], ecx
+        AntiCensorSelectBundle = comparison + 6; // je, followed by native first-entry fallback
         if (MH_CreateHook(comparison, reinterpret_cast<void*>(&AntiCensorCompareRegion),
                           &AntiCensorOriginalComparison) != MH_OK)
         {
@@ -94,17 +90,16 @@ namespace
         using namespace Patterns::AntiCensor;
         using namespace Offsets::AntiCensor;
 
-        void* lookup = nullptr;
-        if (Compatibility::GetImageSize() == (isOS ? ImageSizeOS : ImageSize))
-        {
-            lookup = Compatibility::ResolveFunctionEntry(
-                isOS ? GetResourceIdentifierRvaOS : GetResourceIdentifierRva,
+        void* lookup = isOS ? nullptr : CN73::ResourceIdentifier.Resolve();
+        if (isOS && Compatibility::GetImageSize() == ImageSizeOS)
+            lookup = Compatibility::ResolveFunctionEntry(GetResourceIdentifierRvaOS,
                 GetResourceIdentifier, GetResourceIdentifierCheckSize);
-        }
-        if (!lookup ||
-            Scanner::ScanUniqueMainMod(PackResourceIdentifier,
+
+        if (!lookup || (isOS
+            ? Scanner::ScanUniqueMainMod(PackResourceIdentifier,
                 static_cast<uint8_t*>(lookup) + PackResourceIdentifierOffset,
-                PackResourceIdentifierCheckSize) != static_cast<uint8_t*>(lookup) + PackResourceIdentifierOffset)
+                PackResourceIdentifierCheckSize) != static_cast<uint8_t*>(lookup) + PackResourceIdentifierOffset
+            : !CN73::PackResource.Resolve()))
         {
             std::cout << "[WARN] AntiCensor: unsupported story costume resource lookup.\n";
             return;
@@ -130,7 +125,7 @@ void AntiCensor::Init()
     const auto game = GetModuleHandleW(nullptr);
     if (GetModuleHandleW(L"YuanShen.exe") == game)
     {
-        if (InitRegionalAssets(reinterpret_cast<uint8_t*>(game)))
+        if (InitRegionalAssets())
             InitStoryCostumes(false);
     }
     else if (GetModuleHandleW(L"GenshinImpact.exe") == game)
