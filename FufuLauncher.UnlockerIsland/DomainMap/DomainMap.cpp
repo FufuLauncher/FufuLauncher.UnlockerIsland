@@ -86,6 +86,17 @@ namespace
 
 void DomainMap::SetEnabled(bool enabled) { g_Enabled.store(enabled); }
 
+bool DomainMap::IsInStableDomain()
+{
+#if defined(_M_X64)
+    if (!g_Ready.load() || !g_Modules) return false;
+    __try { return StableDomain(); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+#else
+    return false;
+#endif
+}
+
 void DomainMap::Init()
 {
 #if defined(_M_X64)

@@ -7,6 +7,7 @@ Licensed under the AGPL-3.0 License.
 #endif
 
 #include "Hooks.h"
+#include "PageShortcuts.h"
 #include "../Scanner/Scanner.h"
 #include "../Config/Config.h"
 #include "Utils.h"
@@ -335,6 +336,9 @@ static void WINAPI hk_SetupPlayerProfilePage(void* pThis)
 
 static bool CheckCanUseShortcut()
 {
+    // A loaded domain may fail the native entry check's scene restriction.
+    if (DomainMap::IsInStableDomain()) return true;
+
     auto checkEnter = (tCheckCanEnter)p_CheckCanEnter.load();
     if (checkEnter)
     {
@@ -364,6 +368,68 @@ static bool IsActiveGameObject(const char* name)
         active = !IsValid(getActive) || getActive(gameObject);
     });
     return active;
+}
+
+static void OpenCraftPage()
+{
+    std::cout << "[Hotkey] Craft function triggered." << std::endl;
+    auto findString = (tFindString)p_FindString.load();
+    auto partner = (tCraftPartner)p_CraftPartner.load();
+    if (!IsValid(findString) || !IsValid(partner)) return;
+
+    SafeInvoke([&]
+    {
+        Il2CppString* str = findString(GameStrings::SynthesisPage);
+        if (str) partner(str, nullptr, nullptr, nullptr, nullptr);
+    });
+}
+
+static void UpdatePageShortcuts()
+{
+    const auto& cfg = Config::Get();
+    const bool focused = CheckWindowFocused(GetForegroundWindow());
+    static PageShortcuts::Hotkey craft, cooking, expedition;
+    static PageShortcuts::Pages pages;
+    static ULONGLONG lastPageCheck = 0;
+    const auto keyDown = [](int key)
+    {
+        return key > 0 && key < 256 && (GetAsyncKeyState(key) & 0x8000) != 0;
+    };
+
+    // Sample all bindings before selecting one request, including shared bindings.
+    const bool craftPressed = craft.Update(cfg.craft_key, keyDown(cfg.craft_key),
+        cfg.enable_redirect_craft_override, focused);
+    const bool cookingPressed = cooking.Update(cfg.auto_cook_key, keyDown(cfg.auto_cook_key),
+        cfg.enable_auto_cook, focused);
+    const bool expeditionPressed = expedition.Update(cfg.auto_expedition_key, keyDown(cfg.auto_expedition_key),
+        cfg.enable_auto_expedition, focused);
+    const bool pressed = craftPressed || cookingPressed || expeditionPressed;
+    if (!pressed && !pages.IsBusy()) return;
+
+    const auto now = GetTickCount64();
+    if (pressed || now - lastPageCheck >= 50)
+    {
+        lastPageCheck = now;
+        pages.Update(now, IsActiveGameObject(GameStrings::SynthesisPage) ||
+            IsActiveGameObject(GameStrings::CookingPage) ||
+            IsActiveGameObject(GameStrings::ExplorationPage));
+    }
+    if (!pressed || pages.IsBusy() || !CheckCanUseShortcut()) return;
+
+    // Reserve the page before calling the game; creation can finish on a later callback.
+    pages.BeginOpening(now);
+    if (craftPressed)
+        OpenCraftPage();
+    else if (cookingPressed)
+    {
+        std::cout << "[Hotkey] Auto Cook function triggered." << std::endl;
+        DoCookingLogic();
+    }
+    else
+    {
+        std::cout << "[Hotkey] Auto Expedition function triggered." << std::endl;
+        DoExpeditionLogic();
+    }
 }
 
 static bool IsDialogueOrCutsceneActive()
@@ -459,62 +525,7 @@ void WINAPI hk_ChangeFov(void* __this, float value)
     }
 
 
-    DWORD now = GetTickCount();
-    bool canOpenUI = CheckCanUseShortcut();
-    bool isFocused = CheckWindowFocused(GetForegroundWindow());
-
-    if (g_RequestCraft.load())
-    {
-        g_RequestCraft.store(false);
-        if (cfg.enable_redirect_craft_override && canOpenUI)
-        {
-            std::cout << "[Hotkey] Craft function triggered." << std::endl;
-
-            auto findStr = (tFindString)p_FindString.load();
-            auto partner = (tCraftPartner)p_CraftPartner.load();
-
-            if (IsValid(findStr) && IsValid(partner))
-            {
-                SafeInvoke([&]
-                {
-                    Il2CppString* str = findStr(GameStrings::SynthesisPage);
-                    if (str) partner(str, nullptr, nullptr, nullptr, nullptr);
-                });
-            }
-        }
-    }
-
-    if (isFocused && cfg.enable_auto_cook && (GetAsyncKeyState(cfg.auto_cook_key) & 0x8000) && now - g_LastCookTime >
-        300)
-    {
-        if (canOpenUI)
-        {
-            g_TrigCook = true;
-            g_LastCookTime = now;
-            std::cout << "[Hotkey] Auto Cook function triggered." << std::endl;
-        }
-    }
-    if (isFocused && cfg.enable_auto_expedition && (GetAsyncKeyState(cfg.auto_expedition_key) & 0x8000) && now -
-        g_LastExpTime > 300)
-    {
-        if (canOpenUI)
-        {
-            g_TrigExp = true;
-            g_LastExpTime = now;
-            std::cout << "[Hotkey] Auto Expedition function triggered." << std::endl;
-        }
-    }
-
-    if (g_TrigCook)
-    {
-        g_TrigCook = false;
-        DoCookingLogic();
-    }
-    if (g_TrigExp)
-    {
-        g_TrigExp = false;
-        DoExpeditionLogic();
-    }
+    UpdatePageShortcuts();
 
     if (cfg.enable_vsync_override)
     {
@@ -710,7 +721,6 @@ bool Hooks::Init()
 }
 
 bool Hooks::IsGameUpdateInit() { return o_GetFrameCount.load() != nullptr; }
-void Hooks::RequestOpenCraft() { g_RequestCraft.store(true); }
 
 void Hooks::TriggerReloadPopup()
 {

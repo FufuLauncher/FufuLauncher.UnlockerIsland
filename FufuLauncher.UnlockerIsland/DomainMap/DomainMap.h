@@ -7,5 +7,6 @@ Licensed under the AGPL-3.0 License.
 namespace DomainMap
 {
     void SetEnabled(bool enabled);
+    bool IsInStableDomain();
     void Init();
 }
