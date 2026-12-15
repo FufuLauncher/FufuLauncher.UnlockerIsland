@@ -5,8 +5,7 @@ Licensed under the AGPL-3.0 License.
 #include "AntiCensor.h"
 #include "../Core/Compatibility.h"
 #include "../MinHook/MinHook.h"
-#include "../Patterns/Patterns.h"
-#include "../Patterns/CN73.h"
+#include "../Patterns/Game73.h"
 #include <iostream>
 
 extern "C"
@@ -60,8 +59,8 @@ namespace
     bool InitRegionalAssets()
     {
         // The detour depends on the native loop's register allocation.
-        auto decision = CN73::RegionDecision.Resolve();
-        if (!CN73::AssetReader.Resolve() || !CN73::HashRead.Resolve() || !decision)
+        auto decision = Game73::RegionDecision.Resolve();
+        if (!Game73::AssetReader.Resolve() || !Game73::HashRead.Resolve() || !decision)
         {
             std::cout << "[WARN] AntiCensor: unsupported CN asset index reader.\n";
             return false;
@@ -85,21 +84,10 @@ namespace
         return true;
     }
 
-    void InitStoryCostumes(bool isOS)
+    void InitStoryCostumes()
     {
-        using namespace Patterns::AntiCensor;
-        using namespace Offsets::AntiCensor;
-
-        void* lookup = isOS ? nullptr : CN73::ResourceIdentifier.Resolve();
-        if (isOS && Compatibility::GetImageSize() == ImageSizeOS)
-            lookup = Compatibility::ResolveFunctionEntry(GetResourceIdentifierRvaOS,
-                GetResourceIdentifier, GetResourceIdentifierCheckSize);
-
-        if (!lookup || (isOS
-            ? Scanner::ScanUniqueMainMod(PackResourceIdentifier,
-                static_cast<uint8_t*>(lookup) + PackResourceIdentifierOffset,
-                PackResourceIdentifierCheckSize) != static_cast<uint8_t*>(lookup) + PackResourceIdentifierOffset
-            : !CN73::PackResource.Resolve()))
+        auto* lookup = Game73::ResourceIdentifier.Resolve();
+        if (!lookup || !Game73::PackResource.Resolve())
         {
             std::cout << "[WARN] AntiCensor: unsupported story costume resource lookup.\n";
             return;
@@ -126,10 +114,10 @@ void AntiCensor::Init()
     if (GetModuleHandleW(L"YuanShen.exe") == game)
     {
         if (InitRegionalAssets())
-            InitStoryCostumes(false);
+            InitStoryCostumes();
     }
     else if (GetModuleHandleW(L"GenshinImpact.exe") == game)
     {
-        InitStoryCostumes(true);
+        InitStoryCostumes();
     }
 }

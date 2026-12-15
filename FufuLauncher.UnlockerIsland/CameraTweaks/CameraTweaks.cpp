@@ -5,11 +5,9 @@ Licensed under the AGPL-3.0 License.
 #include "CameraTweaks.h"
 
 #include "../Config/Config.h"
-#include "../Core/Compatibility.h"
 #include "../MinHook/MinHook.h"
 #include "../Patterns/Patterns.h"
-#include "../Patterns/CN73.h"
-#include "../Scanner/Scanner.h"
+#include "../Patterns/Game73.h"
 
 #include <Windows.h>
 #include <cmath>
@@ -45,9 +43,8 @@ namespace CameraTweaks
             {
                 if (!g_InputRootSlot || !*g_InputRootSlot) return 0;
                 auto* manager = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(*g_InputRootSlot) +
-                    (Offsets::IsOS ? InputManagerSlotOS : InputManagerSlot));
-                return manager ? *reinterpret_cast<int*>(manager +
-                    (Offsets::IsOS ? InputModeFieldOS : InputModeField)) : 0;
+                    InputManagerSlot.Get());
+                return manager ? *reinterpret_cast<int*>(manager + InputModeField.Get()) : 0;
             }
             __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
         }
@@ -78,7 +75,7 @@ namespace CameraTweaks
                 if (!self || !g_ViewDispatchHotfix || *g_ViewDispatchHotfix) return false;
                 auto* bytes = static_cast<uint8_t*>(self);
                 auto* binding = *reinterpret_cast<uint8_t**>(bytes +
-                    (Offsets::IsOS ? ViewInputBindingOS : ViewInputBinding));
+                    ViewInputBinding.Get());
                 if (!binding || !*reinterpret_cast<void**>(binding + ViewBindingOwner) ||
                     !*reinterpret_cast<void**>(binding + ViewBindingTarget)) return false;
                 return true;
@@ -97,8 +94,8 @@ namespace CameraTweaks
             // float operation order, reusable event and dispatcher unchanged.
             float value[2]; memcpy(value, &input, sizeof(value));
             auto* bytes = static_cast<uint8_t*>(self);
-            bytes[Offsets::IsOS ? ViewInputActiveOS : ViewInputActive] = 1;
-            const auto event = Offsets::IsOS ? ViewInputEventOS : ViewInputEvent;
+            bytes[ViewInputActive.Get()] = 1;
+            const auto event = ViewInputEvent.Get();
             const float horizontal = g_HorizontalSensitivity(self, nullptr);
             const float dx = ((-value[0] * horizontal) * g_ViewRadians) / (g_ViewDeltaTime() + g_ViewTimeBias);
             *reinterpret_cast<double*>(bytes + event + 8) = dx;
@@ -119,23 +116,23 @@ namespace CameraTweaks
             uint32_t field = 0; memcpy(&field, address, sizeof(field)); return field == expected;
         }
 
-        bool ResolveViewDispatchCN(uint8_t* dispatch)
+        bool ResolveViewDispatch(uint8_t* dispatch)
         {
-            // CN 7.3 stores the binding and event through RCX and RDI. The
+            // 7.3 stores the binding and event through RCX and RDI. The
             // guarded conversion includes both getter calls and the tail jump.
-            auto gate = CN73::DispatchGate.Resolve();
-            auto convert = CN73::DispatchConvert.Resolve();
+            auto gate = Game73::DispatchGate.Resolve();
+            auto convert = Game73::DispatchConvert.Resolve();
             if (!dispatch || !gate || !convert ||
-                !FieldEquals(gate + 0x0E, ViewInputActive) ||
-                !FieldEquals(gate + 0x15, ViewInputBinding) ||
-                !FieldEquals(convert + 3, ViewInputEvent) ||
-                !FieldEquals(convert + 0x57, ViewInputEvent + 8) ||
-                !FieldEquals(convert + 0x8D, ViewInputEvent + 16)) return false;
+                !FieldEquals(gate + 0x0E, ViewInputActive.Get()) ||
+                !FieldEquals(gate + 0x15, ViewInputBinding.Get()) ||
+                !FieldEquals(convert + 3, ViewInputEvent.Get()) ||
+                !FieldEquals(convert + 0x57, ViewInputEvent.Get() + 8) ||
+                !FieldEquals(convert + 0x8D, ViewInputEvent.Get() + 16)) return false;
 
-            auto horizontal = CN73::HorizontalSensitivity.Resolve();
-            auto vertical = CN73::VerticalSensitivity.Resolve();
-            auto delta = CN73::DeltaTime.Resolve();
-            auto send = CN73::SendEvent.Resolve();
+            auto horizontal = Game73::HorizontalSensitivity.Resolve();
+            auto vertical = Game73::VerticalSensitivity.Resolve();
+            auto delta = Game73::DeltaTime.Resolve();
+            auto send = Game73::SendEvent.Resolve();
             if (!horizontal || !vertical || !delta || !send ||
                 Relative(convert + 0x0A, 1, 5) != horizontal ||
                 Relative(convert + 0x5E, 1, 5) != vertical ||
@@ -156,43 +153,6 @@ namespace CameraTweaks
             return true;
         }
 
-        bool ResolveViewDispatchOS(uint8_t* dispatch)
-        {
-            auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-            if (!dispatch || !Compatibility::ResolveFunctionEntry(dispatch - base,
-                    Patterns::CameraViewDispatch, ViewDispatchEntrySize) ||
-                Scanner::ScanRange(dispatch + ViewDispatchGateCheck, ViewDispatchGateSize,
-                    Patterns::CameraViewDispatchGate) != dispatch + ViewDispatchGateCheck ||
-                Scanner::ScanRange(dispatch + ViewDispatchConvert, ViewDispatchConvertSize,
-                    Patterns::CameraViewDispatchConvert) != dispatch + ViewDispatchConvert ||
-                !FieldEquals(dispatch + ViewDispatchActiveWrite + 3, ViewInputActiveOS) ||
-                !FieldEquals(dispatch + ViewDispatchBindingRead + 3, ViewInputBindingOS) ||
-                !FieldEquals(dispatch + ViewDispatchConvert + 3, ViewInputEventOS) ||
-                !FieldEquals(dispatch + ViewDispatchXWrite + 4, ViewInputEventOS + 8) ||
-                !FieldEquals(dispatch + ViewDispatchYWrite + 4, ViewInputEventOS + 16)) return false;
-
-            auto* horizontal = Relative(dispatch + ViewHorizontalSensitivityCall, 1, 5);
-            auto* vertical = Relative(dispatch + ViewVerticalSensitivityCall, 1, 5);
-            auto* delta = Relative(dispatch + ViewDeltaTimeCall, 1, 5);
-            auto* send = Relative(dispatch + ViewEventDispatchJump, 1, 5);
-            if (Relative(dispatch + ViewDeltaTimeSecondCall, 1, 5) != delta ||
-                !Compatibility::ResolveFunctionEntry(horizontal - base, Patterns::CameraViewSensitivityGetter, 9) ||
-                !Compatibility::ResolveFunctionEntry(vertical - base, Patterns::CameraViewSensitivityGetter, 9) ||
-                !Compatibility::ResolveFunctionEntry(delta - base, Patterns::CameraViewDeltaTimeGetter, 22) ||
-                !Compatibility::ResolveFunctionEntry(send - base, Patterns::CameraViewEventDispatch, 15)) return false;
-
-            memcpy(&g_ViewMinimumSquared, Relative(dispatch + ViewDispatchGateCheck, 4, 8), sizeof(float));
-            memcpy(&g_ViewRadians, Relative(dispatch + ViewRadiansLoad, 5, 9), sizeof(float));
-            memcpy(&g_ViewTimeBias, Relative(dispatch + ViewTimeBiasLoad, 5, 9), sizeof(float));
-            if (g_ViewMinimumSquared != 0.00001f * 0.00001f ||
-                g_ViewRadians != 0.017453292f || g_ViewTimeBias != 0.0001f) return false;
-            g_HorizontalSensitivity = reinterpret_cast<ViewSensitivity>(horizontal);
-            g_VerticalSensitivity = reinterpret_cast<ViewSensitivity>(vertical);
-            g_ViewDeltaTime = reinterpret_cast<ViewDeltaTime>(delta);
-            g_ViewEventDispatch = reinterpret_cast<ViewEventDispatch>(send);
-            g_ViewDispatchHotfix = Relative(dispatch + ViewDispatchHotfixCheck, 2, 7);
-            return true;
-        }
         void __fastcall HookBlenderTick(void* self, float deltaTime)
         {
             if (self && deltaTime >= 0.0f && Config::Get().disable_camera_blend)
@@ -201,10 +161,10 @@ namespace CameraTweaks
                 {
                     auto* state = static_cast<uint8_t*>(self);
                     const float duration = *reinterpret_cast<float*>(state +
-                        (Offsets::IsOS ? BlenderDurationOS : BlenderDuration));
+                        BlenderDuration.Get());
                     if (std::isfinite(duration) && duration > 0.0f)
                     {
-                        *reinterpret_cast<float*>(state + (Offsets::IsOS ? BlenderElapsedOS : BlenderElapsed)) = duration;
+                        *reinterpret_cast<float*>(state + BlenderElapsed.Get()) = duration;
                     }
                 }
                 __except (EXCEPTION_EXECUTE_HANDLER)
@@ -219,22 +179,10 @@ namespace CameraTweaks
     {
         // This is the observed mouse-input filter before camera event dispatch.
         // Native sensitivity, inversion, TPS and output delivery remain native.
-        using namespace Offsets::CameraTweaks;
-        const bool os = Offsets::IsOS;
-        auto* input = os ? static_cast<uint8_t*>(Scanner::ScanUniqueMainMod(Patterns::CameraViewInput))
-                         : CN73::ViewInput.Resolve();
-        auto* dispatch = os ? static_cast<uint8_t*>(Scanner::ScanUniqueMainMod(Patterns::CameraViewDispatch))
-                            : CN73::ViewDispatch.Resolve();
-        auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-        auto* root = os && input ? input + ViewInputRootLoad : nullptr;
-        if (!os) root = CN73::InputRoot.Resolve();
-        const bool valid = input && root && (os
-            ? Compatibility::ResolveFunctionEntry(input - base, Patterns::CameraViewInput, ViewInputRootLoad) &&
-              Scanner::ScanRange(root, ViewInputRootLoadSize, Patterns::CameraViewInputRootOS) == root &&
-              Scanner::ScanRange(input + ViewInputFilterCheck, ViewInputFilterCheckSize,
-                  Patterns::CameraViewInputFilterOS) == input + ViewInputFilterCheck &&
-              ResolveViewDispatchOS(dispatch)
-            : CN73::InputFilter.Resolve() && ResolveViewDispatchCN(dispatch));
+        auto* input = Game73::ViewInput.Resolve();
+        auto* dispatch = Game73::ViewDispatch.Resolve();
+        auto* root = Game73::InputRoot.Resolve();
+        const bool valid = input && root && Game73::InputFilter.Resolve() && ResolveViewDispatch(dispatch);
         if (valid)
         {
             g_InputRootSlot = reinterpret_cast<void**>(Relative(root, 3, 7));
@@ -257,13 +205,8 @@ namespace CameraTweaks
 
         // Install while disabled too: configuration reload must be able to enable it.
         {
-            auto* code = os ? static_cast<uint8_t*>(Scanner::ScanMainMod(Patterns::CameraStateBlenderTick))
-                            : CN73::BlenderTick.Resolve();
-            const auto timerSize = sizeof(Patterns::CameraBlendTimersOS);
-            if (code && (os
-                    ? !IsBadReadPtr(code, BlenderTimerUpdate + timerSize) &&
-                      memcmp(code + BlenderTimerUpdate, Patterns::CameraBlendTimersOS, timerSize) == 0
-                    : CN73::BlendTimers.Resolve() != nullptr) &&
+            auto* code = Game73::BlenderTick.Resolve();
+            if (code && Game73::BlendTimers.Resolve() &&
                 MH_CreateHook(code, reinterpret_cast<void*>(HookBlenderTick),
                               reinterpret_cast<void**>(&g_OriginalBlenderTick)) == MH_OK)
             {

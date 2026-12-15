@@ -60,3 +60,4 @@ public:
         return max_length;
     }
 };
+#pragma pack(pop)

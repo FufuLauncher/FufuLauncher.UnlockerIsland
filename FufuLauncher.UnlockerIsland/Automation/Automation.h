@@ -10,27 +10,14 @@ namespace HelperField
 {
     constexpr uint32_t CookCtxV35 = 0x20;
     constexpr uint32_t CookCtxV2 = 0x10;
-    constexpr uint32_t CookFireStateDef = 0x248;
-    constexpr uint32_t CookFireParamDef = 0x250;
-    constexpr uint32_t CookEntityRefDef = 0xA0;
-    constexpr uint32_t CookHookMagic1 = 0x3F800000;
 }
 
 namespace HelperAddr
 {
-    extern uintptr_t InnerDispatcher;
     extern uintptr_t CookHandler;
-    extern uintptr_t CookShowPage;
     extern uintptr_t CookPatchEntity;
-    extern uintptr_t CookPatchPathB;
-    extern uintptr_t CookPatchBplSkip;
-    extern uintptr_t CookPatchNullChk1;
-    extern uintptr_t CookPatchNullChk2;
-    extern uintptr_t CookPatchNullTgt1;
-    extern uintptr_t CookPatchNullTgt2;
-    extern uintptr_t CookPatchFireWr;
+    extern uintptr_t CookPage;
     extern uintptr_t ExpHandler;
-    extern uintptr_t ExpPatchAddr;
 }
 
 typedef void (__fastcall *Fn_CookShowPage)(__int64);
@@ -47,14 +34,6 @@ extern volatile bool g_TrigExp;
 extern DWORD g_LastCookTime;
 extern DWORD g_LastExpTime;
 
-uintptr_t FindLocal(uintptr_t from, uintptr_t to, const char* pat);
-
-LONG CALLBACK CookVeh(EXCEPTION_POINTERS* ep);
-LONG CALLBACK ExpVeh(EXCEPTION_POINTERS* ep);
-
-bool ResolveCookingPatches();
-bool ResolveExpSites();
-
 void __fastcall hk_CookShowPage(__int64 page);
 
 void DoCookingLogic();
@@ -62,4 +41,3 @@ void DoExpeditionLogic();
 
 void InitCooking();
 void InitExpedition();
-void InitExpHandlerPrologueSafe();

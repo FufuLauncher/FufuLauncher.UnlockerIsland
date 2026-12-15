@@ -375,15 +375,14 @@ bool WINAPI hk_OpenTeam(void* iterator, void* method)
     {
         if (iterator && Config::Get().enable_remove_team_anim)
         {
-            auto* owner = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(iterator) +
-                (Offsets::IsOS ? IteratorOwnerOS : IteratorOwner));
+            auto* owner = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(iterator) + IteratorOwner);
             const int state = *reinterpret_cast<int*>(static_cast<uint8_t*>(iterator) + IteratorState);
             if (owner && state == 1 &&
-                *reinterpret_cast<int*>(owner + (Offsets::IsOS ? PageTransitionOS : PageTransition)) == 0 &&
-                *reinterpret_cast<int*>(owner + (Offsets::IsOS ? PageStateOS : PageState)) == PageReady)
+                *reinterpret_cast<int*>(owner + PageTransition.Get()) == 0 &&
+                *reinterpret_cast<int*>(owner + PageState.Get()) == PageReady)
             {
-                auto* field = reinterpret_cast<float*>(owner + (Offsets::IsOS ? LoadingDurationOS : LoadingDuration));
-                const float elapsed = *reinterpret_cast<float*>(owner + (Offsets::IsOS ? LoadingElapsedOS : LoadingElapsed));
+                auto* field = reinterpret_cast<float*>(owner + LoadingDuration.Get());
+                const float elapsed = *reinterpret_cast<float*>(owner + LoadingElapsed.Get());
                 if (std::isfinite(*field) && *field >= 0 && std::isfinite(elapsed) && elapsed >= 0)
                 {
                     saved = *field;

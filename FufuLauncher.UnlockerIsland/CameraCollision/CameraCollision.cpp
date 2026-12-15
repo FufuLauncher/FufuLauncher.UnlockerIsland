@@ -9,8 +9,7 @@ Licensed under the AGPL-3.0 License.
 #include "../FreeCamera/FreeCamera.h"
 #include "../MinHook/MinHook.h"
 #include "../Patterns/Patterns.h"
-#include "../Patterns/CN73.h"
-#include "../Scanner/Scanner.h"
+#include "../Patterns/Game73.h"
 #include "../Visual/Visual.h"
 #include <cmath>
 #include <cstdint>
@@ -138,16 +137,8 @@ namespace CameraCollision
 
     void Init()
     {
-        using namespace Offsets::CameraCollision;
-        auto* tick = Offsets::IsOS ? Scanner::ScanMainMod(Patterns::CameraCollisionTick) : CN73::CollisionTick.Resolve();
-        if (!tick || !Scanner::ScanRange(tick, EntryCheckSize,
-                Offsets::IsOS
-                    ? Patterns::CameraCollisionGuardOS
-                    : Patterns::CameraCollisionGuard) ||
-            !Scanner::ScanRange(tick, EntryCheckSize,
-                Offsets::IsOS
-                    ? Patterns::CameraCollisionLookAtOS
-                    : Patterns::CameraCollisionLookAt))
+        auto* tick = Game73::CollisionTick.Resolve();
+        if (!tick || !Game73::CollisionGuard.Resolve() || !Game73::CollisionLookAt.Resolve())
         {
             std::cout << "[WARN] Native camera protector layout unsupported; offset/collision options unavailable.\n";
             return;
