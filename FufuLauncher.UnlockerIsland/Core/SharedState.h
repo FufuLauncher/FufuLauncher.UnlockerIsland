@@ -91,7 +91,6 @@ extern std::atomic<void*> o_UpdateInnerTarget;
 
 extern std::atomic<bool> g_RequestReloadPopup;
 extern std::atomic<bool> g_GameUpdateInit;
-extern std::atomic<bool> g_RequestCraft;
 extern std::atomic<bool> g_TouchScreenInit;
 
 extern unsigned char originalCheckCanOpenMapBytes[5];

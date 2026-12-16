@@ -29,10 +29,6 @@ extern BYTE g_CookHandlerPrologue[8];
 extern BYTE g_ExpHandlerPrologue[8];
 extern bool g_CookReady;
 extern bool g_ExpReady;
-extern volatile bool g_TrigCook;
-extern volatile bool g_TrigExp;
-extern DWORD g_LastCookTime;
-extern DWORD g_LastExpTime;
 
 void __fastcall hk_CookShowPage(__int64 page);
 

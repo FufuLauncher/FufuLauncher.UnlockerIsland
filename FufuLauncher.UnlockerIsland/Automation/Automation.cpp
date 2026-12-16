@@ -30,11 +30,6 @@ bool g_ExpReady = false;
 BYTE g_ExpHandlerPrologue[8] = {0};
 static volatile LONG g_ExpLock = 0;
 
-volatile bool g_TrigCook = false;
-volatile bool g_TrigExp = false;
-DWORD g_LastCookTime = 0;
-DWORD g_LastExpTime = 0;
-
 static bool SEH_Memcmp(const void* p1, const void* p2, size_t sz)
 {
     __try { return memcmp(p1, p2, sz) == 0; }

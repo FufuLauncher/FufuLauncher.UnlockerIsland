@@ -8,6 +8,8 @@ Licensed under the AGPL-3.0 License.
 namespace GameStrings
 {
     inline constexpr const char* SynthesisPage = "SynthesisPage";
+    inline constexpr const char* CookingPage = "CookingPage";
+    inline constexpr const char* ExplorationPage = "ExplorationPage";
     inline constexpr const char* QuestBannerPath = "Canvas/Pages/InLevelMapPage/GrpMap/GrpPointTips/Layout/QuestBanner";
     inline constexpr const char* ProfileLayerPath = "/Canvas/Pages/PlayerProfilePage";
     inline constexpr const char* UIDPathMain = "/Canvas/Pages/PlayerProfilePage/GrpProfile/Right/GrpPlayerCard/UID";
